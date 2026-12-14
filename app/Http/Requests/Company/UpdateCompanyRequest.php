@@ -14,6 +14,11 @@ class UpdateCompanyRequest extends FormRequest
         return $this->user()?->role === 'super_admin';
     }
 
+    protected function prepareForValidation(): void
+    {
+        $this->merge(StoreCompanyRequest::normalizeCnssFields($this->all()));
+    }
+
     /** @return array<string, mixed> */
     public function rules(): array
     {
@@ -45,6 +50,8 @@ class UpdateCompanyRequest extends FormRequest
             'headcount_range' => ['nullable', 'string', 'max:20'],
             'plan' => ['nullable', 'string', 'max:40'],
             'website' => ['nullable', 'string', 'max:255'],
+            'cnss_affiliation_number' => ['nullable', 'string', 'max:20', 'regex:/^[A-Za-z0-9]+$/'],
+            'cnss_city_code' => ['nullable', 'digits_between:1,3'],
             'address' => ['nullable', 'array'],
             'address.street' => ['nullable', 'string', 'max:255'],
             'address.city' => ['nullable', 'string', 'max:120'],

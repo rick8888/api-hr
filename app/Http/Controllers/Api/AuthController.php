@@ -13,7 +13,9 @@ use App\Http\Resources\AuthUserResource;
 use App\Models\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
+use Laravel\Sanctum\Http\Middleware\EnsureFrontendRequestsAreStateful;
 use Symfony\Component\HttpFoundation\Response;
 
 class AuthController extends Controller
@@ -75,16 +77,26 @@ class AuthController extends Controller
         }
 
         $user->load('company');
-        $token = $user->createToken('api')->plainTextToken;
+
+        // SPA de première partie (SANCTUM_SPA_COOKIE + domaine « stateful ») :
+        // session HttpOnly + CSRF, aucun jeton exposé au JavaScript.
+        // Autres clients (application mobile, intégrations) : jeton Bearer.
+        $cookieSession = $this->usesCookieSession($request);
+        if ($cookieSession) {
+            Auth::guard('web')->login($user);
+            $request->session()->regenerate();
+        }
 
         $this->audit->log('auth.login', $user, [
             'url' => '/auth/login',
+            'mode' => $cookieSession ? 'cookie' : 'token',
         ], 'auth', $user->id);
 
-        return response()->json([
-            'token' => $token,
+        return response()->json(array_filter([
+            'token' => $cookieSession ? null : $user->createToken('api')->plainTextToken,
+            'auth_mode' => $cookieSession ? 'cookie' : 'token',
             'user' => new AuthUserResource($user),
-        ]);
+        ], fn ($v) => $v !== null));
     }
 
     public function logout(Request $request): Response
@@ -95,9 +107,25 @@ class AuthController extends Controller
             'url' => '/auth/logout',
         ], 'auth', $user?->id);
 
-        $user?->currentAccessToken()?->delete();
+        $token = $user?->currentAccessToken();
+        if ($token !== null && method_exists($token, 'delete')) {
+            $token->delete();
+        }
+
+        if ($request->hasSession()) {
+            Auth::guard('web')->logout();
+            $request->session()->invalidate();
+            $request->session()->regenerateToken();
+        }
 
         return response()->noContent();
+    }
+
+    private function usesCookieSession(Request $request): bool
+    {
+        return (bool) config('sanctum.spa_cookie')
+            && $request->hasSession()
+            && EnsureFrontendRequestsAreStateful::fromFrontend($request);
     }
 
     public function me(Request $request): AuthUserResource

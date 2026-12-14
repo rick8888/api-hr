@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\DocumentRequest\Models;
 
+use App\Domain\Shared\Concerns\BelongsToCompany;
 use App\Domain\Company\Models\Company;
 use App\Domain\Employee\Models\Employee;
 use Illuminate\Database\Eloquent\Model;
@@ -12,6 +13,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 
 class DocumentRequest extends Model
 {
+    use BelongsToCompany;
     use SoftDeletes;
 
     public const TYPES = [

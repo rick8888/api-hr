@@ -21,7 +21,10 @@ use Illuminate\Database\Seeder;
  *        1 944 001 - 21 600 000   : 15%
  *        21 600 001 - 43 200 000  : 30%
  *        > 43 200 000             : 40%
- *      (monthly thresholds below; IPR is capped at 30% of taxable salary)
+ *      (monthly thresholds below; IPR is capped at 30% of taxable salary,
+ *       then reduced by 2% per dependent, max 9 — variable DEPENDENTS)
+ *   - INPP rate by headcount (variable HEADCOUNT): 3% / 2% / 1%
+ *   - IERE     : employer tax on expatriates' pay (applies_if IS_EXPAT)
  *
  * Sources:
  *   https://taxsummaries.pwc.com/democratic-republic-of-the-congo/individual/other-taxes
@@ -53,10 +56,11 @@ class DrcTaxSeeder extends Seeder
             ['country_id' => $rdc->id, 'code' => 'INPP'],
             [
                 'name' => 'INPP',
-                'description' => "[À VALIDER — activation provisoire demandée] Le taux de 2 % ne vaut que pour les entreprises privées de 51 à 300 salariés ; 3 % jusqu'à 50 salariés et 1 % au-delà. Le profil ne varie pas encore selon l'effectif.",
+                'description' => "[À VALIDER — activation provisoire demandée] Taux selon l'effectif de l'entreprise sur la période (variable HEADCOUNT) : 3 % jusqu'à 50 salariés, 2 % de 51 à 300, 1 % au-delà. Le taux nominal de 2 % n'est qu'indicatif : la formule employeur fait foi.",
                 'type' => LegalTax::TYPE_PERCENT,
                 'base_target' => LegalTax::BASE_GROSS,
                 'employer_rate' => 0.020,
+                'employer_formula' => 'BASE * IF(HEADCOUNT <= 50, 0.03, IF(HEADCOUNT <= 300, 0.02, 0.01))',
                 'employee_rate' => 0.000,
                 'ceiling' => null,
                 'reduces_taxable' => false,
@@ -85,16 +89,34 @@ class DrcTaxSeeder extends Seeder
             ['country_id' => $rdc->id, 'code' => 'IPR'],
             [
                 'name' => 'IPR',
-                'description' => "[À VALIDER — activation provisoire demandée] Barème mensuel avec plafonnement provisoire du montant calculé à 30 % de la base imposable. Confirmer le barème, le calcul mensuel et les règles d'assiette avant usage en production.",
+                'description' => "[À VALIDER — activation provisoire demandée] Barème mensuel, plafonné à 30 % de la base imposable, puis réduit de 2 % par personne à charge (variable DEPENDENTS, 9 au maximum). Confirmer le barème, l'ordre plafond/réduction et les règles d'assiette avant usage en production.",
                 'type' => LegalTax::TYPE_PROGRESSIVE,
                 'base_target' => LegalTax::BASE_TAXABLE,
-                'formula' => 'MIN(TAX_AMOUNT, BASE * 0.3)',
+                'formula' => 'MIN(TAX_AMOUNT, BASE * 0.3) * (1 - 0.02 * MIN(DEPENDENTS, 9))',
                 'employer_rate' => 0,
                 'employee_rate' => 0,
                 'ceiling' => null,
                 'reduces_taxable' => false,
                 'is_active' => true,
                 'sequence' => 100,
+            ]
+        );
+
+        LegalTax::query()->updateOrCreate(
+            ['country_id' => $rdc->id, 'code' => 'IERE'],
+            [
+                'name' => 'IERE',
+                'description' => "[À VALIDER — activation provisoire demandée] Impôt exceptionnel sur les rémunérations des expatriés, à charge de l'employeur, appliqué uniquement aux salariés marqués expatriés (variable IS_EXPAT). Taux de 25 % du brut à confirmer selon la loi de finances en vigueur.",
+                'category' => LegalTax::CATEGORY_FISCAL,
+                'type' => LegalTax::TYPE_PERCENT,
+                'base_target' => LegalTax::BASE_GROSS,
+                'employer_rate' => 0.250,
+                'employee_rate' => 0.000,
+                'applies_if' => 'IS_EXPAT',
+                'ceiling' => null,
+                'reduces_taxable' => false,
+                'is_active' => true,
+                'sequence' => 40,
             ]
         );
 

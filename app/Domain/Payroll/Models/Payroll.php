@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Payroll\Models;
 
+use App\Domain\Shared\Concerns\BelongsToCompany;
 use App\Domain\Company\Models\Company;
 use App\Domain\Company\Models\Country;
 use App\Domain\Employee\Models\Employee;
@@ -16,6 +17,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 
 class Payroll extends Model
 {
+    use BelongsToCompany;
     use HasFactory;
     use SoftDeletes;
 
@@ -45,6 +47,10 @@ class Payroll extends Model
         'summary',
         'snapshot',
         'generated_at',
+        'payment_currency',
+        'exchange_rate',
+        'net_payment',
+        'paid_at',
         'generated_by',
     ];
 
@@ -57,6 +63,8 @@ class Payroll extends Model
             'gross' => 'decimal:2',
             'taxable' => 'decimal:2',
             'net' => 'decimal:2',
+            'exchange_rate' => 'decimal:8',
+            'net_payment' => 'decimal:2',
             'total_employer_charges' => 'decimal:2',
             'total_employee_charges' => 'decimal:2',
             'total_earnings' => 'decimal:2',
@@ -64,7 +72,13 @@ class Payroll extends Model
             'summary' => 'array',
             'snapshot' => 'array',
             'generated_at' => 'datetime',
+            'paid_at' => 'datetime',
         ];
+    }
+
+    public function isLocked(): bool
+    {
+        return in_array($this->status, [self::STATUS_VALIDATED, self::STATUS_PAID], true);
     }
 
     public function company(): BelongsTo

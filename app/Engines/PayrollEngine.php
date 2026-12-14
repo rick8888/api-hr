@@ -8,6 +8,7 @@ use App\Application\DTO\Payroll\PayrollContext;
 use App\Application\DTO\Payroll\PayrollLineDTO;
 use App\Application\DTO\Payroll\PayrollResult;
 use App\Application\Services\PayrollAttendanceCalculator;
+use App\Application\Services\Payroll\PayrollFactsProvider;
 use App\Domain\Employee\Models\Employee;
 use App\Domain\Payroll\Models\EmployeeSalaryStructure;
 use App\Domain\Payroll\Models\EmployeeSalaryStructureLine;
@@ -38,12 +39,24 @@ use Illuminate\Support\Collection;
  */
 final class PayrollEngine
 {
+    /** @var list<EmployeeSalaryStructureLine> Composants CALC_TAX différés (assiette TAXABLE/NET). */
+    private array $deferredTaxComponents = [];
+
+    /** Taux devise du contrat → devise fiscale pour le run en cours. */
+    private float $contractRate = 1.0;
+
     public function __construct(
         private readonly FormulaEngine $formula,
         private readonly TaxEngine $taxEngine,
         private readonly ModifierEngine $modifierEngine,
         private readonly PayrollAttendanceCalculator $attendanceCalculator,
+        private readonly ?PayrollFactsProvider $facts = null,
     ) {
+    }
+
+    private function facts(): PayrollFactsProvider
+    {
+        return $this->facts ?? app(PayrollFactsProvider::class);
     }
 
     public function run(
@@ -66,7 +79,25 @@ final class PayrollEngine
         $structure->loadMissing(['lines.component']);
 
         [$start, $end] = $this->periodBoundaries($period);
-        $contractualBase = (float) $structure->base_salary;
+
+        // Paie bi-devise : le contrat peut être libellé dans une devise (ex. USD)
+        // différente de la devise fiscale du pays (ex. CDF). Tout le calcul
+        // (barèmes, cotisations, déclarations) se fait en devise fiscale ; le net
+        // est reconverti en devise de paiement à la fin.
+        $country = $employee->country ?? $employee->company->country;
+        $contractCurrency = strtoupper((string) ($structure->currency
+            ?? $employee->currency
+            ?? $employee->company->currency
+            ?? $country->currency));
+        $fiscalCurrency = strtoupper((string) ($country->currency ?: $contractCurrency));
+        $this->contractRate = $this->facts()->exchangeRate(
+            $contractCurrency,
+            $fiscalCurrency,
+            $end,
+            (int) $employee->company_id,
+        );
+
+        $contractualBase = round((float) $structure->base_salary * $this->contractRate, 2);
         $attendance = $this->attendanceCalculator->summarize(
             $employee,
             $start,
@@ -78,20 +109,21 @@ final class PayrollEngine
         $context = new PayrollContext(
             employee: $employee,
             company: $employee->company,
-            country: $employee->country ?? $employee->company->country,
+            country: $country,
             structure: $structure,
             period: $period,
             periodStart: $start,
             periodEnd: $end,
             baseSalary: $attendance['payable_salary'],
-            currency: $structure->currency
-                ?? $employee->currency
-                ?? $employee->company->currency
-                ?? $employee->company->country->currency,
+            currency: $fiscalCurrency,
         );
+
+        $this->deferredTaxComponents = [];
 
         $result = new PayrollResult();
         $result->currency = $context->currency;
+        $result->paymentCurrency = $contractCurrency;
+        $result->exchangeRate = $this->contractRate;
         $result->countryCode = $context->country->code;
         $result->attendance = $attendance;
         $this->initialise($context, $result, $attendance);
@@ -107,24 +139,29 @@ final class PayrollEngine
         // 3) Pre-tax modifiers on GROSS (rare, but supported)
         $this->modifierEngine->applyForTarget($context, $result, 'GROSS');
 
-        // 4) Initialise TAXABLE = GROSS adjusted by non-taxable earnings
-        $result->taxable = $this->computeTaxableFromComponents($result);
+        // 4) Initialise TAXABLE = gains imposables (composants + modifiers BASE/GROSS)
+        $result->taxable = $this->computeTaxableFromLines($result);
         $result->setVariable('TAXABLE', $result->taxable);
+        $result->setVariable('GROSS', $result->gross);
+        $result->setVariable('NET', $result->net);
         $result->trace('pipeline.taxable_initialised', ['taxable' => $result->taxable]);
 
-        // 5) Run social-style taxes anchored on BASE / GROSS
+        // 5) Social-style taxes + CALC_TAX manuels ancrés sur BASE / GROSS
+        $this->flushDeferredTaxComponents($context, $result, [LegalTax::BASE_BASE, LegalTax::BASE_GROSS]);
         $this->taxEngine->applyForStage($context, $result, LegalTax::BASE_BASE);
         $this->taxEngine->applyForStage($context, $result, LegalTax::BASE_GROSS);
 
         // 6) Modifiers acting on TAXABLE (e.g. tax-deductible allowances)
         $this->modifierEngine->applyForTarget($context, $result, 'TAXABLE');
 
-        // 7) Progressive / income taxes on TAXABLE (e.g. IR / IPR)
+        // 7) Progressive / income taxes on TAXABLE (auto + CALC_TAX manuel différé)
+        $this->flushDeferredTaxComponents($context, $result, [LegalTax::BASE_TAXABLE]);
         $this->taxEngine->applyForStage($context, $result, LegalTax::BASE_TAXABLE);
 
         // 8) Final NET-stage modifiers (loans, garnishments, advances repayment)
         $result->setVariable('NET', $result->net);
         $this->modifierEngine->applyForTarget($context, $result, 'NET');
+        $this->flushDeferredTaxComponents($context, $result, [LegalTax::BASE_NET]);
         $this->taxEngine->applyForStage($context, $result, LegalTax::BASE_NET);
 
         $this->finalise($result);
@@ -166,6 +203,24 @@ final class PayrollEngine
         $result->variables['OVERTIME_HOURS'] = (float) $attendance['overtime_hours'];
         $result->variables['DAILY_RATE'] = (float) $attendance['daily_rate'];
 
+        // Faits légaux exploitables dans les formules (taxes et composants).
+        $employee = $context->employee;
+        $result->variables['HEADCOUNT'] = (float) $this->facts()->headcount(
+            (int) $context->company->id,
+            $context->periodStart,
+            $context->periodEnd,
+        );
+        $result->variables['DEPENDENTS'] = (float) $this->facts()->dependents(
+            $employee,
+            $context->periodStart,
+            $context->periodEnd,
+        );
+        $result->variables['IS_EXPAT'] = $employee->is_expatriate ? 1.0 : 0.0;
+        $result->variables['SENIORITY_MONTHS'] = $employee->hired_at !== null
+            ? (float) max(0, (int) $employee->hired_at->diffInMonths(Carbon::parse($context->periodEnd)))
+            : 0.0;
+        $result->variables['EXCHANGE_RATE'] = $this->contractRate;
+
         $result->addLine(new PayrollLineDTO(
             kind: PayrollLine::KIND_COMPONENT,
             code: 'BASE_SALARY',
@@ -194,7 +249,7 @@ final class PayrollEngine
         $ordered = $this->resolveExecutionOrder($lines);
 
         foreach ($ordered as $line) {
-            $this->processSingleComponent($result, $line);
+            $this->processSingleComponent($context, $result, $line);
         }
     }
 
@@ -251,8 +306,11 @@ final class PayrollEngine
         return $output;
     }
 
-    private function processSingleComponent(PayrollResult $result, EmployeeSalaryStructureLine $line): void
-    {
+    private function processSingleComponent(
+        PayrollContext $context,
+        PayrollResult $result,
+        EmployeeSalaryStructureLine $line,
+    ): void {
         $component = $line->component;
 
         // Le salaire de base est déjà posé dans initialise() via structure.base_salary.
@@ -275,8 +333,10 @@ final class PayrollEngine
 
         switch ($component->calculation_type) {
             case SalaryComponent::CALC_FIXED:
+                // amount_override (propre au salarié) est en devise du contrat ;
+                // default_value (catalogue entreprise) est en devise fiscale.
                 $amount = $line->amount_override !== null
-                    ? (float) $line->amount_override
+                    ? (float) $line->amount_override * $this->contractRate
                     : (float) $component->default_value;
                 break;
 
@@ -293,12 +353,16 @@ final class PayrollEngine
                 if ($expr === null || $expr === '') {
                     $amount = (float) ($line->amount_override ?? $component->default_value);
                 } else {
-                    $amount = $this->formula->evaluate($expr, $result->variables + [
+                    $amount = $this->formula->evaluate($expr, [...$result->variables,
                         'BASE' => $base,
                         'COMPONENT_DEFAULT' => (float) $component->default_value,
                     ]);
                 }
                 break;
+
+            case SalaryComponent::CALC_TAX:
+                $this->handleCalcTaxComponent($context, $result, $line);
+                return;
 
             default:
                 $result->trace('component.skipped.unknown_calc', [
@@ -315,6 +379,21 @@ final class PayrollEngine
         }
 
         $signed = $component->isDeduction() ? -abs($amount) : abs($amount);
+
+        // Plafond d'exonération (ex. logement exonéré jusqu'à 30 % du salaire de base).
+        $exemptAmount = null;
+        $capFormula = trim((string) ($component->exemption_cap_formula ?? ''));
+        if ($component->isEarning() && $capFormula !== '') {
+            $cap = $this->formula->evaluate($capFormula, [...$result->variables,
+                'BASE' => $base,
+                'AMOUNT' => abs($amount),
+            ]);
+            $exemptAmount = round(min(abs($amount), max(0.0, $cap)), 2);
+        }
+        $excludedTaxCodes = array_values(array_filter(array_map(
+            fn ($code) => strtoupper(trim((string) $code)),
+            (array) ($component->excluded_tax_codes ?? []),
+        )));
 
         $result->addLine(new PayrollLineDTO(
             kind: PayrollLine::KIND_COMPONENT,
@@ -333,7 +412,10 @@ final class PayrollEngine
             meta: [
                 'calculation_type' => $component->calculation_type,
                 'sign' => $component->isEarning() ? '+' : '-',
-            ],
+            ] + array_filter([
+                'exempt_amount' => $exemptAmount,
+                'excluded_tax_codes' => $excludedTaxCodes,
+            ], fn ($v) => $v !== null && $v !== []),
         ));
 
         if ($component->affects_gross) {
@@ -359,22 +441,114 @@ final class PayrollEngine
         ]);
     }
 
-    private function computeTaxableFromComponents(PayrollResult $result): float
+    /**
+     * Assiette imposable = gains imposables (composants + modifiers BASE/GROSS).
+     */
+    private function computeTaxableFromLines(PayrollResult $result): float
     {
         $taxable = 0.0;
         foreach ($result->lines as $line) {
-            if ($line->kind !== PayrollLine::KIND_COMPONENT) {
+            if (!in_array($line->kind, [PayrollLine::KIND_COMPONENT, PayrollLine::KIND_MODIFIER], true)) {
                 continue;
             }
-            if (!$line->affectsGross) {
+            if (!$line->affectsGross || !$line->isTaxable) {
                 continue;
             }
-            $signed = $line->type === PayrollLine::TYPE_EARNING ? $line->amount : -$line->amount;
-            if ($line->isTaxable) {
-                $taxable += $signed;
-            }
+            // Seule la part au-delà du plafond d'exonération est imposable.
+            $amount = $line->amount - (float) ($line->meta['exempt_amount'] ?? 0);
+            $signed = $line->type === PayrollLine::TYPE_EARNING ? $amount : -$amount;
+            $taxable += $signed;
         }
+
         return round($taxable, 2);
+    }
+
+    /**
+     * CALC_TAX : applique la LegalTax liée. Assiettes TAXABLE/NET différées
+     * jusqu'à ce que le pipeline ait figé la base.
+     */
+    private function handleCalcTaxComponent(
+        PayrollContext $context,
+        PayrollResult $result,
+        EmployeeSalaryStructureLine $line,
+    ): void {
+        $component = $line->component;
+        $component->loadMissing('legalTax.brackets');
+        $tax = $component->legalTax;
+
+        if ($tax === null) {
+            $result->trace('component.skipped.calc_tax_no_legal_tax', [
+                'component' => $component->code,
+            ]);
+
+            return;
+        }
+
+        $baseTarget = $tax->base_target ?: ($component->base_target ?: LegalTax::BASE_TAXABLE);
+
+        if (in_array($baseTarget, [LegalTax::BASE_TAXABLE, LegalTax::BASE_NET], true)) {
+            $this->deferredTaxComponents[] = $line;
+            $result->trace('component.deferred.calc_tax', [
+                'component' => $component->code,
+                'base_target' => $baseTarget,
+                'legal_tax' => $tax->code,
+            ]);
+
+            return;
+        }
+
+        $this->taxEngine->applyLegalTax($context, $result, $tax);
+        $result->setVariable(
+            $component->code,
+            (float) ($result->variables['TAX_' . $tax->code] ?? 0),
+        );
+        $result->trace('component.applied.calc_tax', [
+            'component' => $component->code,
+            'legal_tax' => $tax->code,
+            'base_target' => $baseTarget,
+        ]);
+    }
+
+    /**
+     * @param list<string> $stages
+     */
+    private function flushDeferredTaxComponents(
+        PayrollContext $context,
+        PayrollResult $result,
+        array $stages,
+    ): void {
+        if ($this->deferredTaxComponents === []) {
+            return;
+        }
+
+        $remaining = [];
+        foreach ($this->deferredTaxComponents as $line) {
+            $component = $line->component;
+            $component->loadMissing('legalTax.brackets');
+            $tax = $component->legalTax;
+            if ($tax === null) {
+                continue;
+            }
+
+            $baseTarget = $tax->base_target ?: ($component->base_target ?: LegalTax::BASE_TAXABLE);
+            if (!in_array($baseTarget, $stages, true)) {
+                $remaining[] = $line;
+                continue;
+            }
+
+            $this->taxEngine->applyLegalTax($context, $result, $tax);
+            $result->setVariable(
+                $component->code,
+                (float) ($result->variables['TAX_' . $tax->code] ?? 0),
+            );
+            $result->trace('component.applied.calc_tax.deferred', [
+                'component' => $component->code,
+                'legal_tax' => $tax->code,
+                'base_target' => $baseTarget,
+            ]);
+        }
+
+        $this->deferredTaxComponents = $remaining;
     }
 
     private function finalise(PayrollResult $result): void
@@ -387,6 +561,9 @@ final class PayrollEngine
         $result->totalDeductions = round($result->totalDeductions, 2);
         $result->totalEmployerCharges = round($result->totalEmployerCharges, 2);
         $result->totalEmployeeCharges = round($result->totalEmployeeCharges, 2);
+        $result->netPayment = $result->exchangeRate > 0
+            ? round($result->net / $result->exchangeRate, 2)
+            : $result->net;
 
         $result->addLine(new PayrollLineDTO(
             kind: PayrollLine::KIND_SUMMARY,

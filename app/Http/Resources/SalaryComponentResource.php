@@ -31,6 +31,8 @@ class SalaryComponentResource extends JsonResource
             'affects_net' => (bool) $this->affects_net,
             'sequence' => $this->sequence,
             'depends_on' => $this->depends_on,
+            'excluded_tax_codes' => $this->excluded_tax_codes ?? [],
+            'exemption_cap_formula' => $this->exemption_cap_formula,
             'is_active' => (bool) $this->is_active,
             'is_statutory' => (bool) $this->is_statutory,
         ];

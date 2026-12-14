@@ -80,6 +80,11 @@ final class PayrollAttendanceCalculator
         $includeWeekends = (bool) ($settings['lop_include_weekends'] ?? false);
         $includeHolidays = (bool) ($settings['lop_include_holidays'] ?? false);
         $roundMode = (string) ($settings['lop_round_mode'] ?? 'none');
+        // Retenue pour absence non pointée (LOP). Désactivée explicitement, la paie
+        // est au forfait mensuel : les jours sans pointage sont payés ; seules les
+        // absences enregistrées et les congés sans solde restent déduits.
+        // Indispensable pour les PME qui n'utilisent pas encore le pointage.
+        $lopEnabled = ($settings['lop_deduction_enabled'] ?? null) !== false;
 
         $holidayDates = $company ? $this->holidayDates($company, $periodFrom, $periodTo) : [];
         $records = $this->attendanceByDate($employee, $from, $to);
@@ -173,6 +178,12 @@ final class PayrollAttendanceCalculator
                     $absentDays += 1.0;
                 }
             }
+        }
+
+        if (! $lopEnabled && $noShowDays > 0) {
+            $daysWorked += $noShowDays;
+            $absentDays = max(0.0, $absentDays - $noShowDays);
+            $noShowDays = 0.0;
         }
 
         $payableDays = $this->roundDays(

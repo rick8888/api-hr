@@ -73,7 +73,7 @@ final class ModifierEngine
             PayrollModifier::TYPE_FIXED   => (float) $modifier->value,
             PayrollModifier::TYPE_PERCENT => $base * (float) $modifier->value,
             PayrollModifier::TYPE_FORMULA => $modifier->formula
-                ? $this->formula->evaluate($modifier->formula, $result->variables + ['BASE' => $base])
+                ? $this->formula->evaluate($modifier->formula, [...$result->variables, 'BASE' => $base])
                 : 0.0,
             default => 0.0,
         };
@@ -92,6 +92,13 @@ final class ModifierEngine
         $isEarning = $amount > 0;
         $abs = abs($amount);
 
+        $affectsGross = in_array($modifier->target, [
+            PayrollModifier::TARGET_BASE,
+            PayrollModifier::TARGET_GROSS,
+        ], true);
+        // BASE/GROSS : entre dans l'assiette imposable par défaut (prime, rappel…).
+        $isTaxable = $affectsGross;
+
         $line = new PayrollLineDTO(
             kind: PayrollLine::KIND_MODIFIER,
             code: $modifier->code,
@@ -100,9 +107,13 @@ final class ModifierEngine
             baseAmount: round($base, 2),
             rate: $modifier->type === PayrollModifier::TYPE_PERCENT ? (float) $modifier->value : 0.0,
             amount: $abs,
-            isTaxable: false,
-            affectsGross: in_array($modifier->target, [PayrollModifier::TARGET_BASE, PayrollModifier::TARGET_GROSS], true),
-            affectsNet: $modifier->target === PayrollModifier::TARGET_NET,
+            isTaxable: $isTaxable,
+            affectsGross: $affectsGross,
+            affectsNet: in_array($modifier->target, [
+                PayrollModifier::TARGET_BASE,
+                PayrollModifier::TARGET_GROSS,
+                PayrollModifier::TARGET_NET,
+            ], true),
             sequence: 700 + $modifier->sequence,
             sourceType: PayrollModifier::class,
             sourceId: $modifier->id,
@@ -118,13 +129,25 @@ final class ModifierEngine
 
         switch ($modifier->target) {
             case PayrollModifier::TARGET_BASE:
+                // Un ajustement de BASE doit se propager au brut/net (sinon bulletin incohérent).
                 $result->base += $amount;
+                $result->gross += $amount;
+                $result->net += $amount;
                 $result->setVariable('BASE', $result->base);
+                $result->setVariable('GROSS', $result->gross);
+                $result->setVariable('NET', $result->net);
+                if ($isEarning) {
+                    $result->totalEarnings += $abs;
+                } else {
+                    $result->totalDeductions += $abs;
+                }
                 break;
 
             case PayrollModifier::TARGET_GROSS:
                 $result->gross += $amount;
+                $result->net += $amount;
                 $result->setVariable('GROSS', $result->gross);
+                $result->setVariable('NET', $result->net);
                 if ($isEarning) {
                     $result->totalEarnings += $abs;
                 } else {

@@ -24,7 +24,8 @@ class HireCandidateRequest extends FormRequest
                 'required',
                 'string',
                 'max:64',
-                Rule::unique('employees', 'matricule'),
+                Rule::unique('employees', 'matricule')
+                    ->where(fn ($q) => $q->where('company_id', $this->route('candidate')?->company_id)),
             ],
             'hired_at' => ['required', 'date'],
             'contract_type' => ['required', 'string', 'max:40'],

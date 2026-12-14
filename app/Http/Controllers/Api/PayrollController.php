@@ -139,7 +139,12 @@ class PayrollController extends Controller
     public function destroy(Request $request, Payroll $payroll): JsonResponse
     {
         $this->tenantScope->ensureOwnsCompany($request->user(), (int) $payroll->company_id);
-        $this->service->delete($payroll);
+
+        try {
+            $this->service->delete($payroll);
+        } catch (PayrollException $e) {
+            return response()->json(['message' => $e->getMessage()], Response::HTTP_UNPROCESSABLE_ENTITY);
+        }
 
         return response()->json(null, Response::HTTP_NO_CONTENT);
     }

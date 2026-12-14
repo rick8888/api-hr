@@ -79,7 +79,7 @@ final class ResetProductionDemoData extends Command
             'tax_id' => null,
             'registration_number' => null,
             'subdomain' => 'greenlog',
-            'country' => 'CIV',
+            'country' => 'CI',
             'currency' => 'XOF',
         ],
     ];
@@ -253,7 +253,7 @@ final class ResetProductionDemoData extends Command
             return false;
         }
 
-        $requiredCountries = ['MA', 'FR', 'CIV', 'CD', 'CG'];
+        $requiredCountries = ['MA', 'FR', 'CI', 'CD', 'CG'];
         $availableCountries = Country::query()
             ->whereIn('code', $requiredCountries)
             ->pluck('code')

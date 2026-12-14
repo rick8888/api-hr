@@ -1,0 +1,12 @@
+{
+  "_doc": "Règles de rupture du contrat par pays (code ISO du pays). Variables disponibles dans les formules : SENIORITY_YEARS, SENIORITY_MONTHS, AVG_MONTHLY_SALARY, BASE_SALARY, DAILY_RATE, IS_EXECUTIVE. notice_applies_to : motifs de rupture ouvrant droit à l'indemnité compensatrice de préavis lorsque le préavis n'est pas exécuté. Toute règle marquée [À VALIDER] doit être confirmée par un juriste local avant usage en production.",
+  "CD": {
+    "description": "[À VALIDER] RDC — Code du travail (loi n° 015/2002) : préavis minimal de 14 jours ouvrables + 7 jours ouvrables par tranche complète de 12 mois de service. Pas d'indemnité légale de licenciement hors convention collective ou rupture abusive. Mois de référence : 26 jours ouvrables.",
+    "working_days_per_month": 26,
+    "notice_days_formula": "14 + 7 * FLOOR(SENIORITY_YEARS)",
+    "notice_applies_to": ["dismissal"],
+    "severance_formula": "0",
+    "severance_applies_to": ["dismissal"],
+    "leave_indemnity": true
+  }
+}

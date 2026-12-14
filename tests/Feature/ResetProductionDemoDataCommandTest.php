@@ -123,7 +123,7 @@ final class ResetProductionDemoDataCommandTest extends TestCase
             ],
             [
                 'code' => 'GREENLOG',
-                'country' => 'CIV',
+                'country' => 'CI',
                 'name' => 'GreenLogistics',
                 'email' => 'ops@greenlogistics.com',
                 'currency' => 'XOF',

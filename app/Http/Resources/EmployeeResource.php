@@ -48,6 +48,13 @@ class EmployeeResource extends JsonResource
             'probationEndDate' => $metadata['probation_end_date'] ?? null,
             'probation_notes' => $metadata['probation_notes'] ?? null,
             'contract_type' => $this->contract_type,
+            'nationality' => $this->nationality,
+            'is_expatriate' => (bool) $this->is_expatriate,
+            'marital_status' => $this->marital_status,
+            'payment_method' => $this->payment_method,
+            'bank_account' => $this->bank_account,
+            'mobile_money_operator' => $this->mobile_money_operator,
+            'mobile_money_number' => $this->mobile_money_number,
             'base_salary' => (float) $this->base_salary,
             'currency' => $this->currency
                 ?: $this->company?->currency

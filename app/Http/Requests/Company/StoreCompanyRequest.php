@@ -14,6 +14,26 @@ class StoreCompanyRequest extends FormRequest
         return $this->user()?->role === 'super_admin';
     }
 
+    protected function prepareForValidation(): void
+    {
+        $this->merge(self::normalizeCnssFields($this->all()));
+    }
+
+    /** @param array<string, mixed> $input @return array<string, mixed> */
+    public static function normalizeCnssFields(array $input): array
+    {
+        if (array_key_exists('cnss_affiliation_number', $input)) {
+            $value = preg_replace('/[\s\-]+/', '', (string) ($input['cnss_affiliation_number'] ?? '')) ?? '';
+            $input['cnss_affiliation_number'] = $value !== '' ? $value : null;
+        }
+        if (array_key_exists('cnss_city_code', $input)) {
+            $digits = preg_replace('/\D+/', '', (string) ($input['cnss_city_code'] ?? '')) ?? '';
+            $input['cnss_city_code'] = $digits !== '' ? $digits : null;
+        }
+
+        return $input;
+    }
+
     /** @return array<string, mixed> */
     public function rules(): array
     {
@@ -38,6 +58,8 @@ class StoreCompanyRequest extends FormRequest
             'headcount_range' => ['nullable', 'string', 'max:20'],
             'plan' => ['nullable', 'string', 'max:40'],
             'website' => ['nullable', 'string', 'max:255'],
+            'cnss_affiliation_number' => ['nullable', 'string', 'max:20', 'regex:/^[A-Za-z0-9]+$/'],
+            'cnss_city_code' => ['nullable', 'digits_between:1,3'],
             'address' => ['nullable', 'array'],
             'address.street' => ['nullable', 'string', 'max:255'],
             'address.city' => ['nullable', 'string', 'max:120'],

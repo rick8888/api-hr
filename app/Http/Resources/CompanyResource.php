@@ -14,6 +14,22 @@ class CompanyResource extends JsonResource
     public function toArray(Request $request): array
     {
         $settings = is_array($this->settings) ? $this->settings : [];
+        $address = is_array($settings['address'] ?? null) ? $settings['address'] : [];
+        $profileFields = [
+            'name' => $this->name,
+            'phone' => $this->phone,
+            'website' => $settings['website'] ?? null,
+            'tax_id' => $settings['vat_number'] ?? $this->tax_id,
+            'address.street' => $address['street'] ?? null,
+            'address.city' => $address['city'] ?? null,
+            'address.state' => $address['state'] ?? null,
+            'address.postal_code' => $address['postal_code'] ?? null,
+        ];
+        $missingProfileFields = array_keys(array_filter(
+            $profileFields,
+            static fn (mixed $value): bool => ! is_string($value) || trim($value) === '',
+        ));
+        $totalProfileFields = count($profileFields);
 
         return [
             'id' => $this->id,
@@ -39,11 +55,19 @@ class CompanyResource extends JsonResource
             'headcount_range' => $settings['headcount_range'] ?? null,
             'plan' => $settings['plan'] ?? 'Starter',
             'website' => $settings['website'] ?? null,
+            'cnss_affiliation_number' => $settings['cnss_affiliation_number'] ?? null,
+            'cnss_city_code' => $settings['cnss_city_code'] ?? null,
             'address' => $settings['address'] ?? [
                 'street' => '',
                 'city' => '',
                 'postal_code' => '',
                 'state' => '',
+            ],
+            'profile_completion' => [
+                'percentage' => (int) round((($totalProfileFields - count($missingProfileFields)) / $totalProfileFields) * 100),
+                'completed_fields' => $totalProfileFields - count($missingProfileFields),
+                'total_fields' => $totalProfileFields,
+                'missing_fields' => $missingProfileFields,
             ],
             'primary_contact' => $settings['primary_contact'] ?? null,
             'created_at' => optional($this->created_at)->toIso8601String(),

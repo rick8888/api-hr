@@ -11,10 +11,10 @@ use Illuminate\Database\Seeder;
 use RuntimeException;
 
 /**
- * Cotisations légales (LegalTax) — données alignées sur front-bravo/src/data/legal-tax/legal-taxes.json
+ * Cotisations légales (LegalTax) — référentiel unique (le front lit /api/v1/legal-taxes)
  *
  * Source : database/data/legal-taxes.json
- * Pays : MA (Maroc), CD (RDC), CG (Congo), CIV (Côte d'Ivoire), SN (Sénégal)
+ * Pays : MA (Maroc), CD (RDC), CG (Congo), CI (Côte d'Ivoire), SN (Sénégal)
  *
  * Les règles marquées « à valider » restent inactives jusqu'à leur validation.
  */
@@ -71,6 +71,8 @@ class LegalTaxSeeder extends Seeder
                     'ceiling' => $row['ceiling'] ?? null,
                     'floor' => $row['floor'] ?? null,
                     'formula' => $row['formula'] ?? null,
+                    'employer_formula' => $row['employer_formula'] ?? null,
+                    'applies_if' => $row['applies_if'] ?? null,
                     'reduces_taxable' => (bool) ($row['reduces_taxable'] ?? false),
                     'is_active' => (bool) ($row['is_active'] ?? true)
                         && ! str_contains($description, '[À VALIDER'),

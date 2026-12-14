@@ -91,6 +91,9 @@ final class PayrollService
                     ?? $employee->currency
                     ?? $employee->company->currency
                     ?? $employee->company->country?->currency,
+                'payment_currency' => $result->paymentCurrency,
+                'exchange_rate' => $result->exchangeRate,
+                'net_payment' => $result->netPayment,
                 'status' => Payroll::STATUS_COMPUTED,
                 'summary' => $result->summary(),
                 'snapshot' => [
@@ -98,8 +101,12 @@ final class PayrollService
                     'variables' => $result->variables,
                     'lines' => array_map(fn ($l) => $l->toArray(), $result->lines),
                     'attendance' => $result->attendance,
+                    'audit' => $result->audit,
+                    'engine_version' => 'payroll-engine-v1',
+                    'computed_at' => now()->toIso8601String(),
                 ],
                 'generated_at' => now(),
+                'paid_at' => null,
                 'generated_by' => $userId,
             ]);
 
@@ -355,16 +362,27 @@ final class PayrollService
         if (array_key_exists('reason', $meta)) {
             $workflow['reason'] = $meta['reason'];
         }
+        if ($status === Payroll::STATUS_PAID) {
+            $workflow['paid_at'] = now()->toIso8601String();
+        }
         $snapshot['workflow'] = $workflow;
 
-        $updated = $this->repository->update($payroll, [
+        $attributes = [
             'status' => $status,
             'snapshot' => $snapshot,
-        ]);
+        ];
+        if ($status === Payroll::STATUS_PAID) {
+            $attributes['paid_at'] = $payroll->paid_at ?? now();
+        } elseif ($from === Payroll::STATUS_PAID) {
+            $attributes['paid_at'] = null;
+        }
+
+        $updated = $this->repository->update($payroll, $attributes);
 
         $this->audit->log('payroll.status_updated', $updated, [
             'from' => $from,
             'to' => $status,
+            'reason' => $meta['reason'] ?? null,
         ], 'payroll.status', $userId);
 
         return $updated->load(['lines', 'employee', 'company', 'country']);
@@ -372,7 +390,17 @@ final class PayrollService
 
     public function delete(Payroll $payroll): bool
     {
-        $this->audit->log('payroll.deleted', $payroll, ['period' => $payroll->period]);
+        if ($payroll->isLocked()) {
+            throw new PayrollException(
+                "Impossible de supprimer un bulletin « {$payroll->status} ». Annulez-le ou repassez-le en calculé avant suppression."
+            );
+        }
+
+        $this->audit->log('payroll.deleted', $payroll, [
+            'period' => $payroll->period,
+            'status' => $payroll->status,
+        ]);
+
         return $this->repository->delete($payroll);
     }
 }

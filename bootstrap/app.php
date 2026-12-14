@@ -19,6 +19,11 @@ return Application::configure(basePath: dirname(__DIR__))
         ['middleware' => ['api', 'auth:sanctum']],
     )
     ->withMiddleware(function (Middleware $middleware) {
+        // Authentification SPA par cookie (Sanctum) : opt-in, voir config/sanctum.php « spa_cookie ».
+        if ((bool) env('SANCTUM_SPA_COOKIE', false)) {
+            $middleware->statefulApi();
+        }
+
         $middleware->alias([
             'permission' => \App\Http\Middleware\EnsurePermission::class,
             'company.active' => \App\Http\Middleware\EnsureCompanyIsActive::class,

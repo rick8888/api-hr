@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Leave\Models;
 
+use App\Domain\Shared\Concerns\BelongsToCompany;
 use App\Domain\Company\Models\Company;
 use App\Domain\Employee\Models\Employee;
 use Carbon\Carbon;
@@ -13,6 +14,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 
 class LeaveRequest extends Model
 {
+    use BelongsToCompany;
     use SoftDeletes;
 
     public const LEAVE_TYPES = [

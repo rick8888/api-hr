@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Attendance\Models;
 
+use App\Domain\Shared\Concerns\BelongsToCompany;
 use App\Domain\Company\Models\Company;
 use App\Domain\Employee\Models\Employee;
 use App\Domain\Organization\Models\Site;
@@ -14,6 +15,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 
 class AttendanceRecord extends Model
 {
+    use BelongsToCompany;
     use SoftDeletes;
 
     public const STATUSES = ['on_time', 'late', 'half_day', 'leave', 'absent'];

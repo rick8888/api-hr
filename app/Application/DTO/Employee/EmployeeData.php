@@ -29,6 +29,13 @@ final class EmployeeData
         public readonly ?string $taxNumber = null,
         public readonly ?array $metadata = null,
         public readonly bool $isActive = true,
+        public readonly ?string $nationality = null,
+        public readonly ?bool $isExpatriate = null,
+        public readonly ?string $maritalStatus = null,
+        public readonly ?string $paymentMethod = null,
+        public readonly ?string $bankAccount = null,
+        public readonly ?string $mobileMoneyOperator = null,
+        public readonly ?string $mobileMoneyNumber = null,
     ) {
     }
 
@@ -55,6 +62,13 @@ final class EmployeeData
             'tax_number' => $this->taxNumber,
             'metadata' => $this->metadata,
             'is_active' => $this->isActive,
+            'nationality' => $this->nationality !== null ? strtoupper($this->nationality) : null,
+            'is_expatriate' => $this->isExpatriate,
+            'marital_status' => $this->maritalStatus,
+            'payment_method' => $this->paymentMethod,
+            'bank_account' => $this->bankAccount,
+            'mobile_money_operator' => $this->mobileMoneyOperator,
+            'mobile_money_number' => $this->mobileMoneyNumber,
         ], fn ($v) => $v !== null);
     }
 
@@ -87,6 +101,15 @@ final class EmployeeData
             taxNumber: $data['tax_number'] ?? null,
             metadata: is_array($metadata) ? $metadata : null,
             isActive: (bool) ($data['is_active'] ?? $data['active'] ?? true),
+            nationality: $data['nationality'] ?? null,
+            isExpatriate: array_key_exists('is_expatriate', $data) && $data['is_expatriate'] !== null
+                ? (bool) $data['is_expatriate']
+                : null,
+            maritalStatus: $data['marital_status'] ?? null,
+            paymentMethod: $data['payment_method'] ?? null,
+            bankAccount: $data['bank_account'] ?? null,
+            mobileMoneyOperator: $data['mobile_money_operator'] ?? null,
+            mobileMoneyNumber: $data['mobile_money_number'] ?? null,
         );
     }
 }

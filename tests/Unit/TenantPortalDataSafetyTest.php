@@ -287,6 +287,42 @@ final class TenantPortalDataSafetyTest extends TestCase
             $table->boolean('is_active')->default(true);
             $table->timestamps();
         });
+        // Le tableau de bord admin liste les objectifs de performance en retard.
+        Schema::create('performance_reviews', function (Blueprint $table): void {
+            $table->id();
+            $table->foreignId('company_id');
+            $table->foreignId('employee_id');
+            $table->foreignId('reviewer_user_id')->nullable();
+            $table->date('period_start')->nullable();
+            $table->date('period_end')->nullable();
+            $table->date('review_date')->nullable();
+            $table->unsignedTinyInteger('rating')->default(0);
+            $table->string('status', 20)->default('draft');
+            $table->timestamp('submitted_at')->nullable();
+            $table->timestamps();
+        });
+        Schema::create('performance_objectives', function (Blueprint $table): void {
+            $table->id();
+            $table->foreignId('performance_review_id');
+            $table->string('title', 180);
+            $table->text('description')->nullable();
+            $table->date('due_date')->nullable();
+            $table->string('status', 20)->default('pending');
+            $table->unsignedTinyInteger('progress')->default(0);
+            $table->timestamps();
+        });
+        // … ainsi que les tâches d'offboarding en attente.
+        Schema::create('employee_offboarding_tasks', function (Blueprint $table): void {
+            $table->id();
+            $table->foreignId('employee_id');
+            $table->string('task_key', 80);
+            $table->string('title', 180);
+            $table->text('description')->nullable();
+            $table->string('status', 20)->default('pending');
+            $table->timestamp('completed_at')->nullable();
+            $table->foreignId('completed_by')->nullable();
+            $table->timestamps();
+        });
 
         [$company, $country] = $this->createCompanyWithQuota(maxUsers: 10, maxEmployees: 10);
         $manager = Employee::query()->create([

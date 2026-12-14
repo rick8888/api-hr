@@ -22,6 +22,19 @@ final class PayslipPdfService
 
     private const CSG_CODES = ['CSG', 'CRDS', 'CSG_CRDS'];
 
+    /**
+     * Libellés des identifiants légaux de l'employeur par pays (hors France).
+     *
+     * @var array<string, array{id: string, registry: string}>
+     */
+    private const LEGAL_LABELS = [
+        'MA' => ['id' => 'ICE', 'registry' => 'RC'],
+        'CD' => ['id' => 'NIF', 'registry' => 'RCCM'],
+        'CI' => ['id' => 'NCC', 'registry' => 'RCCM'],
+        'SN' => ['id' => 'NINEA', 'registry' => 'RCCM'],
+        'CM' => ['id' => 'NIU', 'registry' => 'RCCM'],
+    ];
+
     /** @var array<string, list<string>> */
     private const GROUPS = [
         'SANTÉ' => ['AMO', 'MALADIE', 'SANTE', 'SANTÉ', 'MUTUELLE', 'COMPLEMENTAIRE', 'COMPLÉMENTAIRE'],
@@ -70,6 +83,9 @@ final class PayslipPdfService
         }
         if (! empty($bulletin['presence'])) {
             $heightMm += 28;
+        }
+        if (! empty($bulletin['payment'])) {
+            $heightMm += 12;
         }
         $heightMm = min(297, max(195, $heightMm));
 
@@ -183,6 +199,37 @@ final class PayslipPdfService
                 'global' => $this->money($gross + (float) $payroll->total_employer_charges, $currency),
             ],
             'leave' => $this->leaveBlock($payroll, $employee),
+            'payment' => $this->paymentBlock($payroll, $currency, $netToPay, $periodEnd),
+        ];
+    }
+
+    /**
+     * Paie bi-devise (ex. contrat en USD, calcul et déclarations en CDF) : net
+     * versé dans la devise du contrat et taux appliqué. Null si mono-devise.
+     *
+     * @return array{currency: string, amount: string, rate: string, rate_date: string, fiscal_amount: string}|null
+     */
+    private function paymentBlock(Payroll $payroll, string $fiscalCurrency, float $net, ?Carbon $periodEnd): ?array
+    {
+        $paymentCurrency = strtoupper((string) ($payroll->payment_currency ?? ''));
+        $rate = (float) ($payroll->exchange_rate ?? 0);
+        if ($paymentCurrency === '' || $paymentCurrency === strtoupper($fiscalCurrency) || $rate <= 0) {
+            return null;
+        }
+
+        $amount = $payroll->net_payment !== null ? (float) $payroll->net_payment : round($net / $rate, 2);
+
+        return [
+            'currency' => $paymentCurrency,
+            'amount' => $this->number($amount).' '.$paymentCurrency,
+            'rate' => sprintf(
+                '1 %s = %s %s',
+                $paymentCurrency,
+                rtrim(rtrim(number_format($rate, 4, ',', ' '), '0'), ','),
+                strtoupper($fiscalCurrency),
+            ),
+            'rate_date' => $periodEnd?->format('d/m/Y') ?? '—',
+            'fiscal_amount' => $this->money($net, $fiscalCurrency),
         ];
     }
 
@@ -194,17 +241,18 @@ final class PayslipPdfService
         $isFr = strtoupper($currency) === 'EUR'
             || strtoupper((string) ($company?->country?->code ?? '')) === 'FR';
 
-        $idNumber = trim((string) ($legal['siret'] ?? $legal['ice'] ?? $company?->tax_id ?? ''));
+        $countryCode = strtoupper((string) ($company?->country?->code ?? ''));
+        $idNumber = trim((string) ($legal['siret'] ?? $legal['ice'] ?? $legal['nif'] ?? $company?->tax_id ?? ''));
         $naf = trim((string) ($legal['naf'] ?? $legal['ape'] ?? $legal['code_naf'] ?? $company?->registration_number ?? ''));
-        $org = trim((string) ($legal['urssaf'] ?? $legal['cnss'] ?? $legal['cnss_number'] ?? ''));
+        $org = trim((string) ($legal['urssaf'] ?? $legal['cnss'] ?? $legal['cnss_number'] ?? $legal['cnss_affiliation_number'] ?? ''));
         $convention = trim((string) ($legal['convention'] ?? $legal['collective_agreement'] ?? ''));
 
         return [
             'name' => (string) ($company?->legal_name ?: $company?->name ?: ''),
             'address_lines' => $this->splitAddress((string) ($company?->address ?? '')),
-            'id_label' => $isFr ? 'Siret' : 'ICE',
+            'id_label' => $isFr ? 'Siret' : self::LEGAL_LABELS[$countryCode]['id'] ?? 'ICE',
             'id_number' => $idNumber,
-            'naf_label' => $isFr ? 'Code NAF' : 'RC',
+            'naf_label' => $isFr ? 'Code NAF' : self::LEGAL_LABELS[$countryCode]['registry'] ?? 'RC',
             'naf' => $naf,
             'org_label' => $isFr ? 'Urssaf' : 'N° CNSS',
             'org' => $org,
@@ -318,24 +366,31 @@ final class PayslipPdfService
             $rows[] = $this->groupRow('PRÉSENCE / ABSENCES / CONGÉS');
             $rows[] = $this->dataRow('Jours ouvrés', $presence['working_days_label'].' j', '', '', '', '');
             $rows[] = $this->dataRow('Jours travaillés', $presence['days_worked_label'].' j', '', '', '', '');
-            $rows[] = $this->dataRow('Congés payés', $presence['leave_days_label'].' j', '', '', '', '');
+            // Lignes à zéro masquées pour tenir le bulletin sur une page A4.
+            if ((float) $presence['leave_days'] > 0) {
+                $rows[] = $this->dataRow('Congés payés', $presence['leave_days_label'].' j', '', '', '', '');
+            }
             if ($presence['has_absence_breakdown']) {
-                $rows[] = $this->dataRow(
-                    'Absences pointées',
-                    $this->number($presence['recorded_absent_days']).' j',
-                    '',
-                    '',
-                    '',
-                    '',
-                );
-                $rows[] = $this->dataRow(
-                    'Jours sans pointage',
-                    $this->number($presence['no_show_days']).' j',
-                    '',
-                    '',
-                    '',
-                    '',
-                );
+                if ((float) $presence['recorded_absent_days'] > 0) {
+                    $rows[] = $this->dataRow(
+                        'Absences pointées',
+                        $this->number($presence['recorded_absent_days']).' j',
+                        '',
+                        '',
+                        '',
+                        '',
+                    );
+                }
+                if ((float) $presence['no_show_days'] > 0) {
+                    $rows[] = $this->dataRow(
+                        'Jours sans pointage',
+                        $this->number($presence['no_show_days']).' j',
+                        '',
+                        '',
+                        '',
+                        '',
+                    );
+                }
                 if ($presence['pending_attendance_days'] > 0) {
                     $rows[] = $this->dataRow(
                         'Présences à venir',

@@ -60,6 +60,8 @@ final class TenantCompanyProfileService
             'phone' => $company->phone,
             'website' => $settings['website'] ?? null,
             'tax_id' => $settings['vat_number'] ?? $company->tax_id,
+            'cnss_affiliation_number' => $settings['cnss_affiliation_number'] ?? null,
+            'cnss_city_code' => $settings['cnss_city_code'] ?? null,
             'address' => [
                 'street' => $address['street'] ?? '',
                 'city' => $address['city'] ?? '',
@@ -67,6 +69,7 @@ final class TenantCompanyProfileService
                 'postal_code' => $address['postal_code'] ?? '',
             ],
             'country' => $company->country?->name,
+            'country_code' => $company->country?->code,
             'country_id' => $company->country_id,
             'account_status' => $company->is_active ? 'Active' : 'Suspended',
             'member_since' => $this->formatDate($company->created_at),
@@ -118,6 +121,12 @@ final class TenantCompanyProfileService
             'headcount_range' => $settings['headcount_range'] ?? null,
             'plan' => $settings['plan'] ?? null,
             'website' => $settings['website'] ?? null,
+            'cnss_affiliation_number' => array_key_exists('cnss_affiliation_number', $data)
+                ? $data['cnss_affiliation_number']
+                : ($settings['cnss_affiliation_number'] ?? null),
+            'cnss_city_code' => array_key_exists('cnss_city_code', $data)
+                ? $data['cnss_city_code']
+                : ($settings['cnss_city_code'] ?? null),
             'address' => $address,
             'primary_contact' => $settings['primary_contact'] ?? null,
         ];

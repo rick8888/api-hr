@@ -210,7 +210,10 @@ final class EmployeeProfileLinker
         $matricule = $base;
         $i = 1;
 
-        while (Employee::query()->where('matricule', $matricule)->exists()) {
+        while (Employee::query()
+            ->where('company_id', (int) $user->company_id)
+            ->where('matricule', $matricule)
+            ->exists()) {
             $matricule = $base.'-'.$i;
             $i++;
         }

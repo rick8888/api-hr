@@ -66,10 +66,8 @@ class EmployeeOffboardingTest extends TestCase
             ->firstOrFail();
         $this->assertSame(EmployeeOffboardingTask::STATUS_PENDING, $returnTask->status);
 
-        $this->actingAs($actor, 'sanctum')
-            ->getJson('/api/v1/employee-offboarding')
-            ->assertOk()
-            ->assertJsonPath('data.1.equipment_assignments.0.id', $assignment->id);
+        $listedReturnTask = $this->offboardingTasksFor($actor, $employee)->firstWhere('task_key', 'return_equipment');
+        $this->assertSame($assignment->id, $listedReturnTask['equipment_assignments'][0]['id'] ?? null);
 
         $this->actingAs($actor, 'sanctum')
             ->patchJson("/api/v1/employees/{$employee->id}/offboarding/{$returnTask->id}", [
@@ -133,10 +131,7 @@ class EmployeeOffboardingTest extends TestCase
             ])
             ->assertOk();
 
-        $this->actingAs($actor, 'sanctum')
-            ->getJson('/api/v1/employee-offboarding')
-            ->assertOk()
-            ->assertJsonCount(5, 'data');
+        $this->assertCount(5, $this->offboardingTasksFor($actor, $employee));
 
         $pendingTasks = EmployeeOffboardingTask::query()
             ->where('employee_id', $employee->id)
@@ -205,19 +200,35 @@ class EmployeeOffboardingTest extends TestCase
             'status' => EmployeeOffboardingTask::STATUS_PENDING,
         ]);
 
-        $this->actingAs($actor, 'sanctum')
+        // La liste ACME contient ses propres sorties (données démo) mais jamais celles de BRAVO.
+        $listed = collect($this->actingAs($actor, 'sanctum')
             ->getJson('/api/v1/employee-offboarding')
             ->assertOk()
-            ->assertJsonCount(0, 'data');
+            ->json('data'));
+        $this->assertFalse($listed->contains(fn (array $row) => (int) $row['employee_id'] === $employee->id || (int) $row['id'] === $task->id));
+        $this->assertTrue($listed->every(fn (array $row) => Employee::query()->withoutGlobalScopes()->whereKey($row['employee_id'])->value('company_id') === $company->id));
 
         $this->actingAs($actor, 'sanctum')
             ->patchJson("/api/v1/employees/{$employee->id}/offboarding/{$task->id}", [
                 'status' => EmployeeOffboardingTask::STATUS_COMPLETED,
             ])
-            ->assertForbidden();
+            // Salarié d'une autre société : masqué par le scope société (404, pas de fuite d'existence).
+            ->assertNotFound();
 
+        $this->assertSame(EmployeeOffboardingTask::STATUS_PENDING, $task->fresh()->status);
         $this->assertSame((int) $otherCompany->id, (int) $employee->fresh()->company_id);
         $this->assertNotSame((int) $company->id, (int) $employee->company_id);
+    }
+
+    /** Tâches d'offboarding listées par l'API pour un salarié donné (la liste inclut aussi les données démo). */
+    private function offboardingTasksFor(User $actor, Employee $employee): \Illuminate\Support\Collection
+    {
+        return collect($this->actingAs($actor, 'sanctum')
+            ->getJson('/api/v1/employee-offboarding')
+            ->assertOk()
+            ->json('data'))
+            ->where('employee_id', $employee->id)
+            ->values();
     }
 
     private function createEmployee(Company $company, string $matricule): Employee

@@ -52,6 +52,8 @@ final class LegalTaxSeederTest extends TestCase
             $table->decimal('ceiling', 18, 2)->nullable();
             $table->decimal('floor', 18, 2)->nullable();
             $table->text('formula')->nullable();
+            $table->text('employer_formula')->nullable();
+            $table->text('applies_if')->nullable();
             $table->boolean('reduces_taxable')->default(false);
             $table->boolean('is_active')->default(true);
             $table->unsignedInteger('sequence')->default(100);
@@ -78,7 +80,7 @@ final class LegalTaxSeederTest extends TestCase
         (new ProvisionalPayrollProfilesSeeder)->run();
 
         $senegal = Country::query()->where('code', 'SN')->firstOrFail();
-        $ivoryCoast = Country::query()->where('code', 'CIV')->firstOrFail();
+        $ivoryCoast = Country::query()->where('code', 'CI')->firstOrFail();
         $republicOfCongo = Country::query()->where('code', 'CG')->firstOrFail();
 
         $this->assertSame('XOF', $senegal->currency);
@@ -110,9 +112,9 @@ final class LegalTaxSeederTest extends TestCase
         $this->assertSame(0, LegalTax::query()->where('country_id', Country::query()->where('code', 'MA')->value('id'))->count());
         (new LegalTaxSeeder)->seedCountries(['CD']);
         $democraticRepublicOfCongo = Country::query()->where('code', 'CD')->firstOrFail();
-        $this->assertSame(4, LegalTax::query()->where('country_id', $democraticRepublicOfCongo->id)->count());
+        $this->assertSame(5, LegalTax::query()->where('country_id', $democraticRepublicOfCongo->id)->count());
         $this->assertSame(
-            'MIN(TAX_AMOUNT, BASE * 0.3)',
+            'MIN(TAX_AMOUNT, BASE * 0.3) * (1 - 0.02 * MIN(DEPENDENTS, 9))',
             LegalTax::query()
                 ->where('country_id', $democraticRepublicOfCongo->id)
                 ->where('code', 'IPR')

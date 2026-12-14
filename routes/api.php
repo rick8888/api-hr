@@ -26,6 +26,10 @@ use App\Http\Controllers\Api\EmployeeDocumentController;
 use App\Http\Controllers\Api\EmployeeOffboardingController;
 use App\Http\Controllers\Api\EmployeeOnboardingController;
 use App\Http\Controllers\Api\EmployeeProbationController;
+use App\Http\Controllers\Api\EmployeeDependentController;
+use App\Http\Controllers\Api\ExchangeRateController;
+use App\Http\Controllers\Api\FinalSettlementController;
+use App\Http\Controllers\Api\PaymentBatchController;
 use App\Http\Controllers\Api\EmployeeStructureController;
 use App\Http\Controllers\Api\EntityStatusController;
 use App\Http\Controllers\Api\EquipmentAssignmentController;
@@ -185,8 +189,37 @@ Route::prefix('v1')->group(function () {
             Route::get('employees/export', [EmployeeController::class, 'export']);
             Route::get('employees/{employee}/activities', [EmployeeController::class, 'activities']);
             Route::get('employees/{employee}/structure', [EmployeeStructureController::class, 'index']);
+            Route::get('employees/{employee}/dependents', [EmployeeDependentController::class, 'index']);
             Route::apiResource('employees', EmployeeController::class)->only(['index', 'show']);
             Route::get('performance-reviews', [PerformanceReviewController::class, 'index']);
+        });
+
+        Route::middleware('permission:employees.manage')->group(function () {
+            Route::post('employees/{employee}/dependents', [EmployeeDependentController::class, 'store']);
+            Route::match(['put', 'patch'], 'employees/{employee}/dependents/{dependent}', [EmployeeDependentController::class, 'update']);
+            Route::delete('employees/{employee}/dependents/{dependent}', [EmployeeDependentController::class, 'destroy']);
+        });
+
+        Route::middleware('permission:payroll.manage')->group(function () {
+            Route::get('employees/{employee}/final-settlements', [FinalSettlementController::class, 'index']);
+            Route::post('employees/{employee}/final-settlements/preview', [FinalSettlementController::class, 'preview']);
+            Route::post('employees/{employee}/final-settlements', [FinalSettlementController::class, 'store']);
+            Route::post('final-settlements/{finalSettlement}/validate', [FinalSettlementController::class, 'validateSettlement']);
+            Route::post('final-settlements/{finalSettlement}/cancel', [FinalSettlementController::class, 'cancel']);
+            Route::get('final-settlements/{finalSettlement}/pdf', [FinalSettlementController::class, 'downloadPdf']);
+
+            Route::get('payment-batches', [PaymentBatchController::class, 'index']);
+            Route::post('payment-batches/prepare', [PaymentBatchController::class, 'prepare']);
+            Route::get('payment-batches/{paymentBatch}', [PaymentBatchController::class, 'show']);
+            Route::get('payment-batches/{paymentBatch}/export', [PaymentBatchController::class, 'export']);
+            Route::post('payment-batches/{paymentBatch}/mark-paid', [PaymentBatchController::class, 'markPaid']);
+            Route::post('payment-batches/{paymentBatch}/cancel', [PaymentBatchController::class, 'cancel']);
+        });
+
+        Route::middleware('permission:payroll.manage|platform.manage')->group(function () {
+            Route::get('exchange-rates', [ExchangeRateController::class, 'index']);
+            Route::post('exchange-rates', [ExchangeRateController::class, 'store']);
+            Route::delete('exchange-rates/{exchangeRate}', [ExchangeRateController::class, 'destroy']);
         });
 
         Route::middleware('permission:employees.manage')->group(function () {
@@ -490,6 +523,7 @@ Route::prefix('v1')->group(function () {
             Route::put('platform-settings', [PlatformSettingController::class, 'update']);
 
             Route::get('contact-requests', [ContactController::class, 'index']);
+            Route::post('contact-requests/{contactRequest}/create-tenant', [ContactController::class, 'createTenant']);
             Route::patch('contact-requests/{contactRequest}', [ContactController::class, 'update']);
             Route::delete('contact-requests/{contactRequest}', [ContactController::class, 'destroy']);
 
@@ -527,8 +561,23 @@ Route::prefix('v1')->group(function () {
 
         Route::middleware('permission:tenant.portal|platform.manage|reports.view')->group(function () {
             Route::get('compliance-declarations/report', [ComplianceDeclarationReportController::class, 'show']);
+            Route::get('compliance-declarations/evolution', [ComplianceDeclarationReportController::class, 'evolution']);
             Route::get('compliance-declarations/report/pdf', [ComplianceDeclarationReportController::class, 'downloadPdf']);
+            Route::get('compliance-declarations/receipt', [ComplianceDeclarationReportController::class, 'showReceipt']);
+            Route::get('compliance-declarations/official-export', [ComplianceDeclarationReportController::class, 'downloadOfficialExport']);
+            Route::get('compliance-declarations/export-formats', [ComplianceDeclarationReportController::class, 'availableExportFormats']);
+            Route::post('compliance-declarations/preetabli', [ComplianceDeclarationReportController::class, 'storePreetabli']);
             Route::post('compliance-declarations/payment', [ComplianceDeclarationReportController::class, 'updatePayment']);
+            Route::post('compliance-declarations/filing', [ComplianceDeclarationReportController::class, 'updateFiling']);
+            Route::post('compliance-declarations/payments', [ComplianceDeclarationReportController::class, 'storePayment']);
+            Route::get(
+                'compliance-declarations/{declaration}/submission-file',
+                [ComplianceDeclarationReportController::class, 'downloadSubmissionFile'],
+            );
+            Route::get(
+                'compliance-declarations/{declaration}/payments/{payment}/proof',
+                [ComplianceDeclarationReportController::class, 'downloadPaymentProof'],
+            );
         });
 
         Route::middleware('permission:tenant.portal|platform.manage')->group(function () {

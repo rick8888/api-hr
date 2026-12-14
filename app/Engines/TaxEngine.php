@@ -55,8 +55,17 @@ final class TaxEngine
         $taxes = $this->loadTaxes($context, $stage);
 
         foreach ($taxes as $tax) {
-            $this->applyTax($context, $result, $tax);
+            $this->applyLegalTax($context, $result, $tax);
         }
+    }
+
+    /**
+     * Applique une taxe légale unique (utilisé aussi en mode manuel via CALC_TAX).
+     * Ne tient pas compte du mode auto/manuel — l'appelant décide.
+     */
+    public function applyLegalTax(PayrollContext $context, PayrollResult $result, LegalTax $tax): void
+    {
+        $this->applyTax($context, $result, $tax);
     }
 
     /**
@@ -104,7 +113,21 @@ final class TaxEngine
 
     private function applyTax(PayrollContext $context, PayrollResult $result, LegalTax $tax): void
     {
-        $rawBase = $this->resolveBase($tax->base_target, $result);
+        // Condition d'application (ex. IERE : « IS_EXPAT », INPP : « HEADCOUNT > 0 »).
+        $condition = trim((string) ($tax->applies_if ?? ''));
+        if ($condition !== '' && $this->formula->evaluate($condition, $result->variables) == 0.0) {
+            $result->setVariable('TAX_' . $tax->code, 0.0);
+            $result->setVariable('TAX_' . $tax->code . '_ER', 0.0);
+            $result->trace('tax.skipped.condition', [
+                'tax' => $tax->code,
+                'applies_if' => $condition,
+            ]);
+
+            return;
+        }
+
+        $excludedFromBase = $this->excludedAmount($tax, $result);
+        $rawBase = max(0.0, $this->resolveBase($tax->base_target, $result) - $excludedFromBase);
         $floor = $tax->floor !== null ? (float) $tax->floor : null;
         $base = $rawBase > 0 && $floor !== null
             ? max($rawBase, $floor)
@@ -143,7 +166,7 @@ final class TaxEngine
                 break;
 
             case LegalTax::TYPE_FORMULA:
-                $variables = $result->variables + [
+                $variables = [...$result->variables,
                     'BASE' => $cappedBase,
                     'EMPLOYER_RATE' => (float) $employerRate,
                     'EMPLOYEE_RATE' => (float) $employeeRate,
@@ -160,6 +183,17 @@ final class TaxEngine
                     'type' => $tax->type,
                 ]);
                 return;
+        }
+
+        // Part patronale par formule (ex. INPP RDC selon l'effectif : HEADCOUNT).
+        $employerFormula = trim((string) ($tax->employer_formula ?? ''));
+        if ($employerFormula !== '') {
+            $employerAmount = $this->formula->evaluate($employerFormula, [...$result->variables,
+                'BASE' => $cappedBase,
+                'EMPLOYER_RATE' => (float) $employerRate,
+                'EMPLOYEE_RATE' => (float) $employeeRate,
+            ]);
+            $employerRate = $cappedBase > 0 ? round($employerAmount / $cappedBase, 6) : 0.0;
         }
 
         $employerAmount = round(max(0.0, $employerAmount), 2);
@@ -235,7 +269,9 @@ final class TaxEngine
             $result->net -= $employeeAmount;
 
             if ($tax->reduces_taxable) {
-                $result->taxable -= $employeeAmount;
+                // Une assiette imposable ne peut pas être négative (ex. brut entièrement
+                // constitué d'avantages exonérés d'IPR mais soumis à CNSS).
+                $result->taxable = max(0.0, $result->taxable - $employeeAmount);
                 $result->setVariable('TAXABLE', $result->taxable);
             }
         }
@@ -249,6 +285,7 @@ final class TaxEngine
             'tax' => $tax->code,
             'type' => $tax->type,
             'base' => round($cappedBase, 2),
+            'excluded_from_base' => round($excludedFromBase, 2),
             'employer_amount' => $employerAmount,
             'employee_amount' => $employeeAmount,
             'rule_snapshot' => $this->ruleSnapshot(
@@ -263,6 +300,36 @@ final class TaxEngine
                 $floor,
             ),
         ]);
+    }
+
+    /**
+     * Matrice d'assujettissement : part des gains exclue de l'assiette de cette
+     * cotisation (salary_components.excluded_tax_codes). Ne s'applique qu'aux
+     * assiettes BASE/GROSS ; l'assiette TAXABLE est déjà gouvernée par
+     * is_taxable et exemption_cap_formula.
+     */
+    private function excludedAmount(LegalTax $tax, PayrollResult $result): float
+    {
+        if ($tax->base_target !== LegalTax::BASE_GROSS) {
+            return 0.0;
+        }
+
+        $code = strtoupper((string) $tax->code);
+        $excluded = 0.0;
+        foreach ($result->lines as $line) {
+            if (! $line->affectsGross || $line->type !== PayrollLine::TYPE_EARNING) {
+                continue;
+            }
+            $codes = $line->meta['excluded_tax_codes'] ?? [];
+            if (! in_array($code, $codes, true)) {
+                continue;
+            }
+            $excluded += isset($line->meta['exempt_amount'])
+                ? (float) $line->meta['exempt_amount']
+                : $line->amount;
+        }
+
+        return $excluded;
     }
 
     private function resolveBase(string $target, PayrollResult $result): float

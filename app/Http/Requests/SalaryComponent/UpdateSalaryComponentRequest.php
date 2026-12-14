@@ -37,6 +37,9 @@ class UpdateSalaryComponentRequest extends FormRequest
             'is_active' => ['nullable', 'boolean'],
             'sequence' => ['nullable', 'integer', 'min:0'],
             'depends_on' => ['nullable', 'array'],
+            'excluded_tax_codes' => ['nullable', 'array'],
+            'excluded_tax_codes.*' => ['string', 'max:40'],
+            'exemption_cap_formula' => ['nullable', 'string', 'max:1000', new \App\Http\Rules\ValidPayrollFormula()],
         ];
     }
 }

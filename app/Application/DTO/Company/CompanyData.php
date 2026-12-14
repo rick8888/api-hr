@@ -120,6 +120,25 @@ final class CompanyData
             $settings['vat_number'] = $data['vat_number'] ?? $data['tax_id'];
         }
 
+        if (array_key_exists('cnss_affiliation_number', $data)) {
+            // MA : chiffres ; RDC : 11 caractères alphanumériques (casse conservée).
+            $affiliation = preg_replace('/\s+/', '', (string) ($data['cnss_affiliation_number'] ?? '')) ?? '';
+            if ($affiliation === '') {
+                unset($settings['cnss_affiliation_number']);
+            } else {
+                $settings['cnss_affiliation_number'] = $affiliation;
+            }
+        }
+
+        if (array_key_exists('cnss_city_code', $data)) {
+            $cityCode = preg_replace('/\D+/', '', (string) ($data['cnss_city_code'] ?? '')) ?? '';
+            if ($cityCode === '') {
+                unset($settings['cnss_city_code']);
+            } else {
+                $settings['cnss_city_code'] = $cityCode;
+            }
+        }
+
         return $settings;
     }
 

@@ -126,7 +126,9 @@ class EmployeeProbationTest extends TestCase
                 'review_date' => now()->toDateString(),
                 'decision' => 'check_in',
             ])
-            ->assertForbidden();
+            // Isolation multi-tenant : un salarié d'une autre entreprise est introuvable (404),
+            // on ne révèle pas son existence.
+            ->assertNotFound();
 
         $this->actingAs($actor, 'sanctum')
             ->getJson('/api/v1/probation-reviews')

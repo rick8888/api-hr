@@ -45,6 +45,8 @@ class StoreLegalTaxRequest extends FormRequest
             'ceiling' => ['nullable', 'numeric', 'min:0'],
             'floor' => ['nullable', 'numeric', 'min:0'],
             'formula' => ['nullable', 'string', 'required_if:type,formula'],
+            'employer_formula' => ['nullable', 'string', 'max:1000', new \App\Http\Rules\ValidPayrollFormula()],
+            'applies_if' => ['nullable', 'string', 'max:1000', new \App\Http\Rules\ValidPayrollFormula()],
             'reduces_taxable' => ['nullable', 'boolean'],
             'is_active' => ['nullable', 'boolean'],
             'sequence' => ['nullable', 'integer', 'min:0'],

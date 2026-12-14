@@ -30,6 +30,7 @@ use App\Domain\Organization\Models\Holiday;
 use App\Domain\Organization\Models\Site;
 use App\Domain\Organization\Models\Team;
 use App\Domain\Payroll\Models\EmployeeSalaryStructure;
+use App\Domain\Payroll\Models\Payroll;
 use App\Domain\Recruitment\Models\Candidate;
 use App\Domain\Recruitment\Models\JobOpening;
 use App\Domain\Training\Models\Training;
@@ -926,7 +927,26 @@ final class DemoHrDataSeeder extends Seeder
         $payrolls = app(PayrollService::class);
 
         foreach ($employees as $employee) {
-            $payrolls->generate($employee, $period);
+            $existing = Payroll::query()
+                ->where('employee_id', $employee->id)
+                ->where('period', $period)
+                ->first();
+
+            if ($existing !== null && in_array($existing->status, [
+                Payroll::STATUS_VALIDATED,
+                Payroll::STATUS_PAID,
+            ], true)) {
+                continue;
+            }
+
+            $payroll = $existing?->status === Payroll::STATUS_COMPUTED
+                ? $existing
+                : $payrolls->generate($employee, $period);
+
+            // Visible côté self-service uniquement après validation RH.
+            if ($payroll->status !== Payroll::STATUS_VALIDATED) {
+                $payrolls->updateStatus($payroll, Payroll::STATUS_VALIDATED);
+            }
         }
     }
 }

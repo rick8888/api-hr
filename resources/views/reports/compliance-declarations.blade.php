@@ -26,11 +26,16 @@
             <tr>
                 <th>Organisme</th>
                 <th>Obligation</th>
-                <th>Paiement</th>
+                <th>Période de référence / échéance</th>
+                <th>Dépôt</th>
+                <th>Référence organisme</th>
+                <th>Référence(s) paiement</th>
                 <th>Codes de paie liés</th>
                 <th class="number">Part salariale</th>
                 <th class="number">Part patronale</th>
-                <th class="number">Total à reverser</th>
+                <th class="number">Dû</th>
+                <th class="number">Payé</th>
+                <th class="number">Solde</th>
             </tr>
         </thead>
         <tbody>
@@ -39,8 +44,20 @@
                     <tr>
                         <td>{{ $obligation['authority'] ?: '—' }}</td>
                         <td>{{ $obligation['name'] }}</td>
-                        <td>{{ $obligation['payment']['is_paid'] ? 'Payée le '.$obligation['payment']['paid_at'] : 'Non payée' }}</td>
-                        <td class="muted">{{ $obligation['is_calculable'] ? implode(', ', $obligation['linked_rule_codes']) : 'À configurer' }}</td>
+                        <td>{{ $obligation['reference_period_label'] }} / {{ $obligation['due_date'] }}</td>
+                        <td>
+                            {{ ['draft' => 'À préparer', 'generated' => 'Prête à déposer', 'submitted' => 'Soumise', 'accepted' => 'Acceptée', 'rejected' => 'Rejetée'][$obligation['filing']['status']] ?? $obligation['filing']['status'] }}
+                        </td>
+                        <td>{{ $obligation['filing']['external_reference'] ?: '—' }}</td>
+                        <td>{{ collect($obligation['payment']['payments'])->pluck('reference')->filter()->implode(', ') ?: '—' }}</td>
+                        <td class="muted">
+                            {{ $obligation['is_calculable'] ? implode(', ', $obligation['linked_rule_codes']) : 'À configurer' }}
+                            @if(! empty($obligation['missing_payroll_periods']))
+                                <br>Bulletins manquants : {{ implode(', ', $obligation['missing_payroll_periods']) }}
+                            @endif
+                        </td>
+                        <td class="number">—</td>
+                        <td class="number">—</td>
                         <td class="number">—</td>
                         <td class="number">—</td>
                         <td class="number">—</td>
@@ -50,11 +67,19 @@
                         <tr>
                             <td>{{ $obligation['authority'] ?: '—' }}</td>
                             <td>{{ $obligation['name'] }}</td>
-                            <td>{{ $obligation['payment']['is_paid'] ? 'Payée le '.$obligation['payment']['paid_at'] : 'Non payée' }}</td>
+                            <td>{{ $obligation['reference_period_label'] }} / {{ $obligation['due_date'] }}</td>
+                            <td>
+                                {{ ['draft' => 'À préparer', 'generated' => 'Prête à déposer', 'submitted' => 'Soumise', 'accepted' => 'Acceptée', 'rejected' => 'Rejetée'][$obligation['filing']['status']] ?? $obligation['filing']['status'] }}
+                            </td>
+                            <td>{{ $obligation['filing']['external_reference'] ?: '—' }}</td>
+                            <td>{{ collect($obligation['payment']['payments'])->pluck('reference')->filter()->implode(', ') ?: '—' }}</td>
                             <td class="muted">
                                 {{ $obligation['is_calculable'] ? implode(', ', $obligation['linked_rule_codes']) : 'À configurer' }}
                                 @if(! empty($amount['missing_employer_codes']))
                                     <br>Part patronale absente : {{ implode(', ', $amount['missing_employer_codes']) }}
+                                @endif
+                                @if(! empty($amount['missing_payroll_periods']))
+                                    <br>Bulletins manquants : {{ implode(', ', $amount['missing_payroll_periods']) }}
                                 @endif
                             </td>
                             <td class="number">{{ number_format($amount['employee'], 2, ',', ' ') }} {{ $amount['currency'] }}</td>
@@ -64,6 +89,14 @@
                                     {{ number_format($amount['total'], 2, ',', ' ') }} {{ $amount['currency'] }}
                                 @else
                                     Partiel : {{ number_format($amount['known_total'], 2, ',', ' ') }} {{ $amount['currency'] }}
+                                @endif
+                            </td>
+                            <td class="number">{{ number_format($amount['paid'], 2, ',', ' ') }} {{ $amount['currency'] }}</td>
+                            <td class="number">
+                                @if($amount['is_complete'])
+                                    {{ number_format($amount['remaining'], 2, ',', ' ') }} {{ $amount['currency'] }}
+                                @else
+                                    À confirmer
                                 @endif
                             </td>
                         </tr>
@@ -79,6 +112,8 @@
                 <th class="number">Total salarial</th>
                 <th class="number">Total patronal</th>
                 <th class="number">Total à reverser</th>
+                <th class="number">Total payé</th>
+                <th class="number">Solde restant</th>
             </tr>
         </thead>
         <tbody>
@@ -94,10 +129,23 @@
                             Partiel : {{ number_format($total['known_total'], 2, ',', ' ') }}
                         @endif
                     </td>
+                    <td class="number">{{ number_format($total['paid'], 2, ',', ' ') }} {{ $total['currency'] }}</td>
+                    <td class="number">
+                        @if($total['is_complete'])
+                            {{ number_format($total['remaining'], 2, ',', ' ') }} {{ $total['currency'] }}
+                        @else
+                            À confirmer
+                        @endif
+                    </td>
                 </tr>
             @endforeach
         </tbody>
     </table>
-    <p class="notice">{{ $report['notice'] }} Les obligations sans code de paie associé et les cotisations patronales manquantes ne sont pas présentées comme des totaux complets.</p>
+    <p class="notice">
+        {{ $report['notice'] }} Les obligations sans code de paie associé, les cotisations patronales manquantes et les périodes sans bulletin ne sont pas présentées comme des totaux complets.
+        @if(count($report['unmapped_obligations']))
+            Obligations non intégrées (fréquence/période incompatibles) : {{ collect($report['unmapped_obligations'])->pluck('name')->implode(', ') }}.
+        @endif
+    </p>
 </body>
 </html>

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\EmployeeDocument\Models;
 
+use App\Domain\Shared\Concerns\BelongsToCompany;
 use App\Domain\Company\Models\Company;
 use App\Domain\Employee\Models\Employee;
 use Illuminate\Database\Eloquent\Model;
@@ -16,6 +17,7 @@ use Illuminate\Validation\Rules\In;
 
 class EmployeeDocument extends Model
 {
+    use BelongsToCompany;
     use SoftDeletes;
 
     public const CATEGORIES = [

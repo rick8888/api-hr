@@ -26,6 +26,11 @@ final class PayrollResult
     public ?string $currency = null;
     public ?string $countryCode = null;
 
+    /** Devise de paiement (devise du contrat, ex. USD) et taux vers la devise fiscale. */
+    public ?string $paymentCurrency = null;
+    public float $exchangeRate = 1.0;
+    public float $netPayment = 0.0;
+
     /** @var array<string, float|int> */
     public array $attendance = [];
 
@@ -63,6 +68,9 @@ final class PayrollResult
             'total_deductions' => round($this->totalDeductions, 2),
             'total_employer_charges' => round($this->totalEmployerCharges, 2),
             'total_employee_charges' => round($this->totalEmployeeCharges, 2),
+            'payment_currency' => $this->paymentCurrency ?? $this->currency,
+            'exchange_rate' => $this->exchangeRate,
+            'net_payment' => round($this->netPayment, 2),
         ];
     }
 

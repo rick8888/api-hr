@@ -236,6 +236,36 @@ final class LeaveBalanceService
     }
 
     /** @return array<string, float> */
+    /**
+     * Soldes de congés encaissables (LeaveType.allow_encashment) restants pour un salarié,
+     * utilisés par le décompte final (indemnité compensatrice de congés non pris).
+     *
+     * @return list<array{leave_type_id: int, code: string, name: string, available: float}>
+     */
+    public function encashableBalances(Employee $employee, int $year): array
+    {
+        $companyId = (int) $employee->company_id;
+        $balances = $this->repository->balancesForEmployeeAndYear($companyId, $employee->id, $year)
+            ->keyBy('leave_type_id');
+        $used = $this->repository->usedDaysForCompanyAndYear($companyId, $year);
+
+        return $this->repository->activeLeaveTypesForCompany($companyId)
+            ->filter(fn (LeaveType $type) => (bool) $type->allow_encashment)
+            ->map(function (LeaveType $type) use ($employee, $balances, $used) {
+                $usedDays = $used[$employee->id.'|'.strtoupper($type->code)] ?? 0.0;
+                $payload = $this->balancePayload($balances->get($type->id), (float) $usedDays);
+
+                return [
+                    'leave_type_id' => (int) $type->id,
+                    'code' => (string) $type->code,
+                    'name' => (string) $type->name,
+                    'available' => max(0.0, (float) $payload['available']),
+                ];
+            })
+            ->values()
+            ->all();
+    }
+
     private function balancePayload(?LeaveBalance $balance, float $used): array
     {
         $entitled = (float) ($balance?->entitled ?? 0);

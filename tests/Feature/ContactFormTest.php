@@ -5,8 +5,11 @@ declare(strict_types=1);
 namespace Tests\Feature;
 
 use App\Domain\Platform\Models\ContactRequest;
+use App\Domain\Company\Models\Company;
+use App\Domain\Company\Models\Country;
 use App\Models\User;
 use App\Notifications\ContactFormReceived;
+use Illuminate\Auth\Notifications\ResetPassword;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Notification;
 use Tests\TestCase;
@@ -131,5 +134,77 @@ class ContactFormTest extends TestCase
         $this->actingAs($tenant, 'sanctum')
             ->getJson('/api/v1/contact-requests')
             ->assertForbidden();
+    }
+
+    public function test_super_admin_can_create_tenant_and_send_invitation_from_contact_request(): void
+    {
+        Notification::fake();
+        $admin = User::factory()->create(['role' => 'super_admin']);
+        $country = Country::query()->create([
+            'code' => 'COD',
+            'name' => 'République démocratique du Congo',
+            'currency' => 'CDF',
+        ]);
+        $contactRequest = ContactRequest::create([
+            'name' => 'Alex Client',
+            'email' => 'alex@example.test',
+            'company' => 'Example Company',
+            'subject' => 'Démo',
+            'message' => 'Je souhaite organiser une démonstration.',
+        ]);
+
+        $this->actingAs($admin, 'sanctum')
+            ->postJson("/api/v1/contact-requests/{$contactRequest->id}/create-tenant", [
+                'country_id' => $country->id,
+                'company_name' => 'Example Company',
+            ])
+            ->assertOk()
+            ->assertJsonStructure(['data' => ['created_company_id']]);
+
+        $company = Company::query()->where('code', 'CONTACT-'.$contactRequest->id)->firstOrFail();
+        $tenant = User::query()->where('email', 'alex@example.test')->firstOrFail();
+
+        $this->assertSame($company->id, $tenant->company_id);
+        $this->assertSame('tenant', $tenant->role);
+        $this->assertSame($company->id, $contactRequest->fresh()->created_company_id);
+        Notification::assertSentTo($tenant, ResetPassword::class);
+    }
+
+    public function test_reinviting_contact_does_not_create_a_duplicate_company(): void
+    {
+        Notification::fake();
+        $admin = User::factory()->create(['role' => 'super_admin']);
+        $country = Country::query()->create([
+            'code' => 'COD',
+            'name' => 'République démocratique du Congo',
+            'currency' => 'CDF',
+        ]);
+        $contactRequest = ContactRequest::create([
+            'name' => 'Alex Client',
+            'email' => 'alex@example.test',
+            'company' => 'Example Company',
+            'subject' => 'Démo',
+            'message' => 'Je souhaite organiser une démonstration.',
+        ]);
+
+        $this->actingAs($admin, 'sanctum')
+            ->postJson("/api/v1/contact-requests/{$contactRequest->id}/create-tenant", [
+                'country_id' => $country->id,
+                'company_name' => 'Example Company',
+            ])
+            ->assertOk();
+
+        $this->travel(61)->seconds();
+
+        $this->postJson("/api/v1/contact-requests/{$contactRequest->id}/create-tenant")
+            ->assertOk();
+
+        $this->assertDatabaseCount('companies', 1);
+        $this->assertDatabaseCount('users', 2);
+        Notification::assertSentToTimes(
+            User::query()->where('email', 'alex@example.test')->firstOrFail(),
+            ResetPassword::class,
+            2,
+        );
     }
 }

@@ -16,12 +16,10 @@ use Symfony\Component\HttpFoundation\Response;
 
 final class SelfServicePayslipsService
 {
-    /** Statuts visibles côté employé (pas les brouillons HR). */
+    /** Statuts visibles côté employé : uniquement après validation RH. */
     private const VISIBLE_STATUSES = [
-        Payroll::STATUS_COMPUTED,
         Payroll::STATUS_VALIDATED,
         Payroll::STATUS_PAID,
-        Payroll::STATUS_CANCELLED,
     ];
 
     public function __construct(
@@ -130,7 +128,8 @@ final class SelfServicePayslipsService
             'status' => $status,
             'status_code' => $payroll->status,
             'paid_on' => $payroll->status === Payroll::STATUS_PAID
-                ? optional($payroll->generated_at)?->toDateString()
+                ? (optional($payroll->paid_at)?->toDateString()
+                    ?? optional($payroll->generated_at)?->toDateString())
                 : null,
             'generated_at' => optional($payroll->generated_at)?->toIso8601String(),
         ];
@@ -233,12 +232,13 @@ final class SelfServicePayslipsService
         foreach ($rows as $payroll) {
             if ($payroll->status === Payroll::STATUS_PAID) {
                 $paid++;
-                $date = optional($payroll->generated_at)?->toDateString()
+                $date = optional($payroll->paid_at)?->toDateString()
+                    ?? optional($payroll->generated_at)?->toDateString()
                     ?? optional($payroll->period_end)?->toDateString();
                 if ($date !== null && ($lastPayment === null || $date > $lastPayment)) {
                     $lastPayment = $date;
                 }
-            } elseif (in_array($payroll->status, [Payroll::STATUS_COMPUTED, Payroll::STATUS_VALIDATED], true)) {
+            } elseif ($payroll->status === Payroll::STATUS_VALIDATED) {
                 $pending++;
             }
         }

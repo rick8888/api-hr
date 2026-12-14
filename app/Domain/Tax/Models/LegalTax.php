@@ -51,6 +51,8 @@ class LegalTax extends Model
         'ceiling',
         'floor',
         'formula',
+        'employer_formula',
+        'applies_if',
         'reduces_taxable',
         'is_active',
         'sequence',

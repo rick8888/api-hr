@@ -44,6 +44,8 @@ class SalaryComponent extends Model
         'is_statutory',
         'sequence',
         'depends_on',
+        'excluded_tax_codes',
+        'exemption_cap_formula',
     ];
 
     protected function casts(): array
@@ -57,6 +59,7 @@ class SalaryComponent extends Model
             'is_statutory' => 'boolean',
             'sequence' => 'integer',
             'depends_on' => 'array',
+            'excluded_tax_codes' => 'array',
         ];
     }
 

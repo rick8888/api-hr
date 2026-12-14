@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Employee\Models;
 
+use App\Domain\Shared\Concerns\BelongsToCompany;
 use App\Domain\Company\Models\Company;
 use App\Domain\Company\Models\Country;
 use App\Domain\Equipment\Models\EquipmentAssignment;
@@ -19,6 +20,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 
 class Employee extends Model
 {
+    use BelongsToCompany;
     use HasFactory;
     use SoftDeletes;
 
@@ -36,6 +38,9 @@ class Employee extends Model
     protected $fillable = [
         'company_id',
         'country_id',
+        'nationality',
+        'is_expatriate',
+        'marital_status',
         'matricule',
         'first_name',
         'last_name',
@@ -52,6 +57,8 @@ class Employee extends Model
         'contract_type',
         'payment_method',
         'bank_account',
+        'mobile_money_operator',
+        'mobile_money_number',
         'base_salary',
         'currency',
         'metadata',
@@ -67,6 +74,7 @@ class Employee extends Model
             'terminated_at' => 'date',
             'base_salary' => 'decimal:2',
             'metadata' => 'array',
+            'is_expatriate' => 'boolean',
             'is_active' => 'boolean',
         ];
     }
@@ -79,6 +87,11 @@ class Employee extends Model
     public function country(): BelongsTo
     {
         return $this->belongsTo(Country::class);
+    }
+
+    public function dependents(): HasMany
+    {
+        return $this->hasMany(EmployeeDependent::class);
     }
 
     public function salaryStructures(): HasMany

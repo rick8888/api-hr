@@ -4,7 +4,7 @@
     <meta http-equiv="Content-Type" content="text/html; charset=utf-8"/>
     <title>Fiche de paie</title>
     <style>
-        @@page { margin: 9mm 10mm 10mm 10mm; }
+        @@page { margin: 7mm 10mm 7mm 10mm; }
         body {
             font-family: DejaVu Sans, sans-serif;
             font-size: 8pt;
@@ -74,7 +74,7 @@
             border-left: 1px solid #8ebddc;
             border-right: 1px solid #8ebddc;
             border-bottom: 1px solid #e6eef4;
-            padding: 2.5px 6px;
+            padding: 1.8px 6px;
             font-size: 7.6pt;
         }
         .grid td.rub { border-left: none; padding-left: 7px; }
@@ -172,6 +172,10 @@
             font-weight: bold;
         }
 
+        .pay .box-fx { background: #eef6ee; border-color: #8cc28c; padding: 4px 10px; font-size: 11pt; }
+        .pay td.fx-lbl { font-size: 8.5pt; font-weight: bold; padding-top: 0; padding-bottom: 2px; }
+        .pay td.fx-cell { padding-top: 0; padding-bottom: 2px; }
+        .pay td.fx-note { font-size: 6.2pt; color: #444; text-align: right; padding: 0 8px 5px; }
         .foot {
             margin-top: 10px;
             padding-top: 6px;
@@ -390,6 +394,19 @@
                             <div class="box">{{ $b['net_to_pay'] }}</div>
                         </td>
                     </tr>
+                    @if(!empty($b['payment']))
+                        <tr>
+                            <td class="fx-lbl">Net versé en {{ $b['payment']['currency'] }}</td>
+                            <td class="fx-cell" style="width:58%;">
+                                <div class="box box-fx">{{ $b['payment']['amount'] }}</div>
+                            </td>
+                        </tr>
+                        <tr>
+                            <td colspan="2" class="fx-note">
+                                Taux {{ $b['payment']['rate'] }} au {{ $b['payment']['rate_date'] }} · calcul en {{ $b['currency'] }}
+                            </td>
+                        </tr>
+                    @endif
                 </table>
             </td>
         </tr>

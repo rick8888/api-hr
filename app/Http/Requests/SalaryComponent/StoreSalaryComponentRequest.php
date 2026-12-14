@@ -42,6 +42,9 @@ class StoreSalaryComponentRequest extends FormRequest
             'legal_tax_id' => ['nullable', 'integer', 'exists:legal_taxes,id'],
             'sequence' => ['nullable', 'integer', 'min:0'],
             'depends_on' => ['nullable', 'array'],
+            'excluded_tax_codes' => ['nullable', 'array'],
+            'excluded_tax_codes.*' => ['string', 'max:40'],
+            'exemption_cap_formula' => ['nullable', 'string', 'max:1000', new \App\Http\Rules\ValidPayrollFormula()],
             'depends_on.*' => ['string', 'max:60'],
         ];
     }

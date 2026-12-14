@@ -29,6 +29,8 @@ class LegalTaxResource extends JsonResource
             'ceiling' => $this->ceiling !== null ? (float) $this->ceiling : null,
             'floor' => $this->floor !== null ? (float) $this->floor : null,
             'formula' => $this->formula,
+            'employer_formula' => $this->employer_formula,
+            'applies_if' => $this->applies_if,
             'reduces_taxable' => (bool) $this->reduces_taxable,
             'is_active' => (bool) $this->is_active,
             'sequence' => $this->sequence,

@@ -15,6 +15,22 @@ return [
     |
     */
 
+    /*
+    |--------------------------------------------------------------------------
+    | Authentification SPA par cookie (session HttpOnly + CSRF)
+    |--------------------------------------------------------------------------
+    |
+    | Activée, le front de première partie (domaines « stateful ») est
+    | authentifié par session : aucun jeton n'est exposé au JavaScript
+    | (protection contre le vol de jeton par XSS). Prérequis : front et API
+    | sur le même domaine enregistrable, SESSION_DOMAIN, SANCTUM_STATEFUL_DOMAINS,
+    | CORS_ALLOWED_ORIGINS explicites et CORS_SUPPORTS_CREDENTIALS=true.
+    | Les autres clients (mobile, intégrations) gardent le jeton Bearer.
+    |
+    */
+
+    'spa_cookie' => (bool) env('SANCTUM_SPA_COOKIE', false),
+
     'stateful' => explode(',', env('SANCTUM_STATEFUL_DOMAINS', sprintf(
         '%s%s',
         'localhost,localhost:3000,127.0.0.1,127.0.0.1:8000,::1',
