@@ -1,6 +1,6 @@
 # Reste à faire — SIRH Afrique / RDC
 
-> Mis à jour le 14 décembre 2026 : phase 1 close (commits `d658a31` / `b15f905`), phase 2 en cours (2.1 à 2.4 livrés).
+> Mis à jour le 14 décembre 2026 : phase 1 close (commits `d658a31` / `b15f905`), phase 2 en cours (2.1 à 2.4 livrés, 2.7 entamé).
 > Détail de l'audit et de la feuille de route : [`AUDIT_SIRH_2026-12-14.md`](AUDIT_SIRH_2026-12-14.md).
 
 ## 1. Clôture de la phase 1
@@ -27,7 +27,7 @@ Ordre de réalisation proposé (valeur client d'abord) :
 | 2.4 | **Récapitulatifs annuels** | Livre de paie annuel (bulletins validés / payés) par salarié et par mois : brut, imposable, chaque retenue (CNSS, IPR…), net, chaque charge patronale (CNSS, INPP, ONEM, IERE), coût employeur ; alertes (bulletins non validés, mois non clôturés). CSV et attestation annuelle de rémunérations et de retenues par salarié (PDF). API `payroll/annual-summary` (+ `/csv`, `/employees/{id}/certificate`), écran Paie → Récapitulatifs annuels. **Reste** : modèle officiel de déclaration annuelle DGI / CNSS `[À VALIDER]` avec l'administration, envoi de l'attestation dans le libre-service salarié. | ✅ Livré (v1) |
 | 2.5 | Intégration des pointeuses ZKTeco | Import des pointages (push SDK / fichier), rapprochement avec les shifts. | À faire |
 | 2.6 | PWA hors-ligne du libre-service | Consultation des bulletins, demandes de congé et pointage sans réseau, synchronisation différée. | À faire |
-| 2.7 | Qualité front | Découpage des composants géants (`EmployeeView.vue` ~2 200 lignes, `NewEmployee.vue`), Vitest + Playwright, configuration ESLint (absente). | À faire |
+| 2.7 | Qualité front | **Fait (v1)** : ESLint configuré (`.eslintrc.cjs`, `npm run lint` sans correction automatique, `lint:fix` à part) — 9 erreurs corrigées dont un vrai bug (`Toast.vue` utilisait `computed` sans l'importer) ; Vitest + Vue Test Utils (`npm test`) : parité des clés fr/en, utilitaires, écran Export comptable, onglet Historique ; `EmployeeView.vue` ramené de 2 220 à 1 779 lignes (briques d'affichage → `components/employee/view/primitives.js`, onglet Historique → `EmployeeTimelineTab.vue`). **Reste** : 17 avertissements (code mort), extraire les autres onglets d'`EmployeeView.vue` et découper `NewEmployee.vue` / `Entreprise.vue`, Playwright (parcours de bout en bout avec API de test), lancer lint + tests en CI. | 🟡 En cours |
 
 ## 3. Phase 3 (6 à 12 mois) : « Plateforme Afrique »
 
