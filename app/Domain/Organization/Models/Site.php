@@ -24,6 +24,9 @@ class Site extends Model
         'city',
         'address',
         'description',
+        'latitude',
+        'longitude',
+        'geofence_radius_m',
         'is_active',
     ];
 
@@ -31,6 +34,9 @@ class Site extends Model
     {
         return [
             'is_active' => 'boolean',
+            'latitude' => 'float',
+            'longitude' => 'float',
+            'geofence_radius_m' => 'integer',
         ];
     }
 

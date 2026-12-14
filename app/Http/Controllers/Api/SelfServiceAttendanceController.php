@@ -6,6 +6,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Application\Services\SelfServiceAttendanceService;
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Attendance\ClockEventRequest;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -20,31 +21,31 @@ class SelfServiceAttendanceController extends Controller
         ]);
     }
 
-    public function checkIn(Request $request): JsonResponse
+    public function checkIn(ClockEventRequest $request): JsonResponse
     {
         return response()->json([
-            'data' => $this->service->checkInForActor($request->user()),
+            'data' => $this->service->checkInForActor($request->user(), $request->context()),
         ]);
     }
 
-    public function checkOut(Request $request): JsonResponse
+    public function checkOut(ClockEventRequest $request): JsonResponse
     {
         return response()->json([
-            'data' => $this->service->checkOutForActor($request->user()),
+            'data' => $this->service->checkOutForActor($request->user(), $request->context()),
         ]);
     }
 
-    public function startBreak(Request $request): JsonResponse
+    public function startBreak(ClockEventRequest $request): JsonResponse
     {
         return response()->json([
-            'data' => $this->service->startBreakForActor($request->user()),
+            'data' => $this->service->startBreakForActor($request->user(), $request->context()),
         ]);
     }
 
-    public function endBreak(Request $request): JsonResponse
+    public function endBreak(ClockEventRequest $request): JsonResponse
     {
         return response()->json([
-            'data' => $this->service->endBreakForActor($request->user()),
+            'data' => $this->service->endBreakForActor($request->user(), $request->context()),
         ]);
     }
 }

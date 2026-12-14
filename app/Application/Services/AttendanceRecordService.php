@@ -88,6 +88,28 @@ final class AttendanceRecordService
         });
     }
 
+    public function markReviewedForActor(User $actor, AttendanceRecord $record): AttendanceRecord
+    {
+        $this->ensureStaffCanMutate($actor);
+        $companyId = $this->companyId($actor);
+        $this->ensureCompany($record, $companyId);
+        $this->teamScope->ensureManagesEmployeeId($actor, (int) $record->employee_id, $companyId);
+
+        return DB::transaction(function () use ($record, $actor) {
+            $record->forceFill([
+                'needs_review' => false,
+                'reviewed_at' => now(),
+                'reviewed_by' => $actor->id,
+            ])->save();
+            $this->audit->log('attendance_record.reviewed', $record, [
+                'employee_id' => $record->employee_id,
+                'flags' => $record->review_flags,
+            ]);
+
+            return $record->load(['employee', 'shift', 'site', 'breaks', 'clockEvents']);
+        });
+    }
+
     public function deleteForActor(User $actor, AttendanceRecord $record): bool
     {
         $this->ensureStaffCanMutate($actor);

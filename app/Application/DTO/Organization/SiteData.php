@@ -14,6 +14,9 @@ final class SiteData
         public readonly ?string $address = null,
         public readonly ?string $description = null,
         public readonly bool $isActive = true,
+        public readonly ?float $latitude = null,
+        public readonly ?float $longitude = null,
+        public readonly ?int $geofenceRadiusM = null,
     ) {
     }
 
@@ -26,6 +29,9 @@ final class SiteData
             'city' => $this->city,
             'address' => $this->address,
             'description' => $this->description,
+            'latitude' => $this->latitude,
+            'longitude' => $this->longitude,
+            'geofence_radius_m' => $this->geofenceRadiusM,
             'is_active' => $this->isActive,
         ];
 
@@ -49,6 +55,16 @@ final class SiteData
             address: $data['address'] ?? null,
             description: $data['description'] ?? null,
             isActive: (bool) ($data['active'] ?? $data['is_active'] ?? true),
+            latitude: self::nullableFloat($data['latitude'] ?? null),
+            longitude: self::nullableFloat($data['longitude'] ?? null),
+            geofenceRadiusM: isset($data['geofence_radius_m']) && $data['geofence_radius_m'] !== ''
+                ? (int) $data['geofence_radius_m']
+                : null,
         );
+    }
+
+    private static function nullableFloat(mixed $value): ?float
+    {
+        return $value === null || $value === '' ? null : (float) $value;
     }
 }

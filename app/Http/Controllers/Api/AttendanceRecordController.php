@@ -26,7 +26,7 @@ class AttendanceRecordController extends Controller
     {
         return AttendanceRecordResource::collection($this->service->listForActor(
             $request->user(),
-            $request->only(['date', 'from', 'to', 'employee_id', 'status', 'mine']),
+            $request->only(['date', 'from', 'to', 'employee_id', 'status', 'mine', 'needs_review']),
         ));
     }
 
@@ -50,6 +50,15 @@ class AttendanceRecordController extends Controller
             $request->user(),
             $attendance_record,
             $request->validated(),
+        ));
+    }
+
+    /** Pointage à vérifier (hors-ligne, GPS, hors zone…) : marqué comme vérifié. */
+    public function review(Request $request, AttendanceRecord $attendance_record): AttendanceRecordResource
+    {
+        return new AttendanceRecordResource($this->service->markReviewedForActor(
+            $request->user(),
+            $attendance_record,
         ));
     }
 

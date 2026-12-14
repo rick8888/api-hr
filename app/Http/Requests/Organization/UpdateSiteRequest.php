@@ -37,6 +37,9 @@ class UpdateSiteRequest extends FormRequest
             'city' => ['sometimes', 'nullable', 'string', 'max:120'],
             'address' => ['sometimes', 'nullable', 'string', 'max:2000'],
             'description' => ['sometimes', 'nullable', 'string', 'max:2000'],
+            'latitude' => ['sometimes', 'nullable', 'numeric', 'between:-90,90'],
+            'longitude' => ['sometimes', 'nullable', 'numeric', 'between:-180,180'],
+            'geofence_radius_m' => ['sometimes', 'nullable', 'integer', 'min:20', 'max:50000'],
             'active' => ['sometimes', 'boolean'],
         ];
     }

@@ -32,6 +32,10 @@ class AttendanceRecord extends Model
         'early_out_minutes',
         'overtime_minutes',
         'status',
+        'needs_review',
+        'review_flags',
+        'reviewed_at',
+        'reviewed_by',
     ];
 
     protected function casts(): array
@@ -41,6 +45,9 @@ class AttendanceRecord extends Model
             'late_minutes' => 'integer',
             'early_out_minutes' => 'integer',
             'overtime_minutes' => 'integer',
+            'needs_review' => 'boolean',
+            'review_flags' => 'array',
+            'reviewed_at' => 'datetime',
         ];
     }
 
@@ -67,5 +74,10 @@ class AttendanceRecord extends Model
     public function breaks(): HasMany
     {
         return $this->hasMany(AttendanceBreak::class);
+    }
+
+    public function clockEvents(): HasMany
+    {
+        return $this->hasMany(AttendanceClockEvent::class)->orderBy('occurred_at');
     }
 }

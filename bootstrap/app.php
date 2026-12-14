@@ -27,6 +27,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->alias([
             'permission' => \App\Http\Middleware\EnsurePermission::class,
             'company.active' => \App\Http\Middleware\EnsureCompanyIsActive::class,
+            'idempotent' => \App\Http\Middleware\IdempotentRequest::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions) {

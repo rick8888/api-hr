@@ -13,6 +13,7 @@ use App\Http\Resources\AttendanceRecordResource;
 use App\Models\User;
 use Carbon\Carbon;
 use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -28,6 +29,7 @@ final class SelfServiceAttendanceService
         private readonly EmployeeProfileLinker $employeeProfiles,
         private readonly AuditLogger $audit,
         private readonly AttendanceMetricsCalculator $metrics,
+        private readonly AttendanceClockGuard $clockGuard,
     ) {}
 
     /** @return array<string, mixed> */
@@ -87,93 +89,159 @@ final class SelfServiceAttendanceService
         ];
     }
 
-    /** @return array<string, mixed> */
-    public function startBreakForActor(User $actor): array
+    /**
+     * Pointages : en ligne, l'heure est celle du serveur ; rejoués depuis la
+     * file hors-ligne, l'heure est celle du téléphone (recalée et contrôlée
+     * par AttendanceClockGuard). Le contexte porte aussi la position GPS.
+     *
+     * @param  array<string, mixed>  $context
+     * @return array<string, mixed>
+     */
+    public function checkInForActor(User $actor, array $context = []): array
+    {
+        return $this->clock($actor, 'check_in', $context);
+    }
+
+    /**
+     * @param  array<string, mixed>  $context
+     * @return array<string, mixed>
+     */
+    public function checkOutForActor(User $actor, array $context = []): array
+    {
+        return $this->clock($actor, 'check_out', $context);
+    }
+
+    /**
+     * @param  array<string, mixed>  $context
+     * @return array<string, mixed>
+     */
+    public function startBreakForActor(User $actor, array $context = []): array
+    {
+        return $this->clock($actor, 'break_start', $context);
+    }
+
+    /**
+     * @param  array<string, mixed>  $context
+     * @return array<string, mixed>
+     */
+    public function endBreakForActor(User $actor, array $context = []): array
+    {
+        return $this->clock($actor, 'break_end', $context);
+    }
+
+    /**
+     * @param  array<string, mixed>  $context
+     * @return array<string, mixed>
+     */
+    private function clock(User $actor, string $type, array $context): array
     {
         $employee = $this->resolveEmployee($actor);
-        $record = $this->openRecord((int) $actor->company_id, (int) $employee->id);
+
+        // Rejeu d'un pointage déjà appliqué (réponse perdue, double envoi).
+        if ($this->clockGuard->replayed($actor, $context) !== null) {
+            return $this->showForActor($actor);
+        }
+
+        $evaluation = $this->clockGuard->evaluate($actor, $employee, $type, $context);
+        $at = $evaluation['occurred_at'];
+
+        try {
+            DB::transaction(function () use ($actor, $employee, $type, $at, $evaluation) {
+                $record = match ($type) {
+                    'check_in' => $this->applyCheckIn($actor, $employee, $at),
+                    'check_out' => $this->applyCheckOut($actor, $employee, $at),
+                    'break_start' => $this->applyStartBreak($actor, $employee, $at),
+                    'break_end' => $this->applyEndBreak($actor, $employee, $at),
+                };
+                $this->clockGuard->record($evaluation['attributes'], $record);
+            });
+        } catch (QueryException $e) {
+            // Envoi concurrent du même identifiant : le premier a été appliqué.
+            if ($this->clockGuard->replayed($actor, $context) === null) {
+                throw $e;
+            }
+        }
+
+        return $this->showForActor($actor);
+    }
+
+    private function applyStartBreak(User $actor, Employee $employee, Carbon $at): AttendanceRecord
+    {
+        $record = $this->openRecord((int) $actor->company_id, (int) $employee->id, $at);
         if ($record === null) {
             throw ValidationException::withMessages([
                 'break' => 'Vous devez pointer votre arrivée avant de commencer une pause.',
             ]);
         }
 
-        DB::transaction(function () use ($record) {
-            $lockedRecord = AttendanceRecord::query()->whereKey($record->id)->lockForUpdate()->firstOrFail();
-            if (filled($lockedRecord->check_out)) {
-                throw ValidationException::withMessages([
-                    'break' => 'La présence est déjà terminée.',
-                ]);
-            }
-            if ($lockedRecord->breaks()->whereNull('ended_at')->lockForUpdate()->first() !== null) {
-                throw ValidationException::withMessages([
-                    'break' => 'Une pause est déjà en cours.',
-                ]);
-            }
-
-            $break = $lockedRecord->breaks()->create([
-                'started_at' => Carbon::now(),
+        $lockedRecord = AttendanceRecord::query()->whereKey($record->id)->lockForUpdate()->firstOrFail();
+        if (filled($lockedRecord->check_out)) {
+            throw ValidationException::withMessages([
+                'break' => 'La présence est déjà terminée.',
             ]);
-            $this->audit->log('attendance_break.started', $break, [
-                'attendance_record_id' => $lockedRecord->id,
-                'employee_id' => $lockedRecord->employee_id,
+        }
+        if ($lockedRecord->breaks()->whereNull('ended_at')->lockForUpdate()->first() !== null) {
+            throw ValidationException::withMessages([
+                'break' => 'Une pause est déjà en cours.',
             ]);
-        });
+        }
 
-        return $this->showForActor($actor);
+        $break = $lockedRecord->breaks()->create([
+            'started_at' => $at,
+        ]);
+        $this->audit->log('attendance_break.started', $break, [
+            'attendance_record_id' => $lockedRecord->id,
+            'employee_id' => $lockedRecord->employee_id,
+        ]);
+
+        return $lockedRecord;
     }
 
-    /** @return array<string, mixed> */
-    public function endBreakForActor(User $actor): array
+    private function applyEndBreak(User $actor, Employee $employee, Carbon $at): AttendanceRecord
     {
-        $employee = $this->resolveEmployee($actor);
-        $record = $this->openRecord((int) $actor->company_id, (int) $employee->id);
+        $record = $this->openRecord((int) $actor->company_id, (int) $employee->id, $at);
         if ($record === null) {
             throw ValidationException::withMessages([
                 'break' => 'Aucune pause en cours pour cette présence.',
             ]);
         }
 
-        DB::transaction(function () use ($record) {
-            $lockedRecord = AttendanceRecord::query()->whereKey($record->id)->lockForUpdate()->firstOrFail();
-            if (filled($lockedRecord->check_out)) {
-                throw ValidationException::withMessages([
-                    'break' => 'La présence est déjà terminée.',
-                ]);
-            }
-            /** @var AttendanceBreak|null $break */
-            $break = $lockedRecord->breaks()
-                ->whereNull('ended_at')
-                ->lockForUpdate()
-                ->orderByDesc('started_at')
-                ->first();
-
-            if ($break === null) {
-                throw ValidationException::withMessages([
-                    'break' => 'Aucune pause en cours pour cette présence.',
-                ]);
-            }
-
-            $duration = $break->finish(Carbon::now());
-            $this->audit->log('attendance_break.ended', $break, [
-                'attendance_record_id' => $lockedRecord->id,
-                'employee_id' => $lockedRecord->employee_id,
-                'duration_minutes' => $duration,
+        $lockedRecord = AttendanceRecord::query()->whereKey($record->id)->lockForUpdate()->firstOrFail();
+        if (filled($lockedRecord->check_out)) {
+            throw ValidationException::withMessages([
+                'break' => 'La présence est déjà terminée.',
             ]);
-        });
+        }
+        /** @var AttendanceBreak|null $break */
+        $break = $lockedRecord->breaks()
+            ->whereNull('ended_at')
+            ->lockForUpdate()
+            ->orderByDesc('started_at')
+            ->first();
 
-        return $this->showForActor($actor);
+        if ($break === null) {
+            throw ValidationException::withMessages([
+                'break' => 'Aucune pause en cours pour cette présence.',
+            ]);
+        }
+
+        $duration = $break->finish($at->greaterThan($break->started_at) ? $at : $break->started_at);
+        $this->audit->log('attendance_break.ended', $break, [
+            'attendance_record_id' => $lockedRecord->id,
+            'employee_id' => $lockedRecord->employee_id,
+            'duration_minutes' => $duration,
+        ]);
+
+        return $lockedRecord;
     }
 
-    /** @return array<string, mixed> */
-    public function checkInForActor(User $actor): array
+    private function applyCheckIn(User $actor, Employee $employee, Carbon $at): AttendanceRecord
     {
-        $employee = $this->resolveEmployee($actor);
-        $today = Carbon::today()->toDateString();
-        $now = Carbon::now()->format('H:i');
+        $day = $at->toDateString();
+        $time = $at->format('H:i');
 
-        $existing = $this->todayRecord((int) $actor->company_id, (int) $employee->id, $today);
-        $openRecord = $this->openRecord((int) $actor->company_id, (int) $employee->id);
+        $existing = $this->todayRecord((int) $actor->company_id, (int) $employee->id, $day);
+        $openRecord = $this->openRecord((int) $actor->company_id, (int) $employee->id, $at);
         if ($openRecord !== null && ($existing === null || $openRecord->isNot($existing))) {
             throw ValidationException::withMessages([
                 'check_in' => 'Terminez le pointage précédent avant de commencer une nouvelle journée.',
@@ -188,57 +256,41 @@ final class SelfServiceAttendanceService
 
         $shiftId = $existing?->shift_id ?? $this->assignedShiftId($employee, (int) $actor->company_id);
 
-        DB::transaction(function () use ($actor, $employee, $today, $now, $existing, $shiftId) {
-            $payload = $this->withMetrics([
-                'company_id' => (int) $actor->company_id,
-                'employee_id' => (int) $employee->id,
-                'attendance_date' => $today,
-                'shift_id' => $shiftId,
-                'site_id' => $existing?->site_id,
-                'check_in' => $now,
-                'check_out' => null,
-                'status' => in_array($existing?->status, ['absent', 'leave'], true)
-                    ? 'on_time'
-                    : ($existing?->status ?: 'on_time'),
-            ]);
+        $payload = $this->withMetrics([
+            'company_id' => (int) $actor->company_id,
+            'employee_id' => (int) $employee->id,
+            'attendance_date' => $day,
+            'shift_id' => $shiftId,
+            'site_id' => $existing?->site_id,
+            'check_in' => $time,
+            'check_out' => null,
+            'status' => in_array($existing?->status, ['absent', 'leave'], true)
+                ? 'on_time'
+                : ($existing?->status ?: 'on_time'),
+        ]);
 
-            if ($existing !== null) {
-                $record = $this->repository->update($existing, $payload);
-                $this->audit->log('attendance_record.check_in', $record, [
-                    'employee_id' => $record->employee_id,
-                ]);
+        $record = $existing !== null
+            ? $this->repository->update($existing, $payload)
+            : $this->repository->create($payload);
+        $this->audit->log('attendance_record.check_in', $record, [
+            'employee_id' => $record->employee_id,
+        ]);
 
-                return;
-            }
-
-            $record = $this->repository->create($payload);
-            $this->audit->log('attendance_record.check_in', $record, [
-                'employee_id' => $record->employee_id,
-            ]);
-        });
-
-        return $this->showForActor($actor);
+        return $record;
     }
 
-    /** @return array<string, mixed> */
-    public function checkOutForActor(User $actor): array
+    private function applyCheckOut(User $actor, Employee $employee, Carbon $at): AttendanceRecord
     {
-        $employee = $this->resolveEmployee($actor);
-        $checkedOutAt = Carbon::now();
-        $now = $checkedOutAt->format('H:i');
+        $time = $at->format('H:i');
 
-        $todayRecord = $this->todayRecord(
-            (int) $actor->company_id,
-            (int) $employee->id,
-            Carbon::today()->toDateString(),
-        );
+        $todayRecord = $this->todayRecord((int) $actor->company_id, (int) $employee->id, $at->toDateString());
         if ($todayRecord !== null && filled($todayRecord->check_out)) {
             throw ValidationException::withMessages([
                 'check_out' => 'Vous êtes déjà pointé en sortie pour aujourd’hui.',
             ]);
         }
 
-        $existing = $this->openRecord((int) $actor->company_id, (int) $employee->id);
+        $existing = $this->openRecord((int) $actor->company_id, (int) $employee->id, $at);
 
         if ($existing === null || blank($existing->check_in)) {
             throw ValidationException::withMessages([
@@ -246,32 +298,30 @@ final class SelfServiceAttendanceService
             ]);
         }
 
-        DB::transaction(function () use ($existing, $now, $checkedOutAt) {
-            $lockedRecord = AttendanceRecord::query()->whereKey($existing->id)->lockForUpdate()->firstOrFail();
-            if (filled($lockedRecord->check_out)) {
-                throw ValidationException::withMessages([
-                    'check_out' => 'Vous êtes déjà pointé en sortie pour aujourd’hui.',
-                ]);
-            }
-            $this->closeActiveBreak($lockedRecord, $checkedOutAt);
-            $payload = $this->withMetrics([
-                'company_id' => (int) $lockedRecord->company_id,
-                'employee_id' => (int) $lockedRecord->employee_id,
-                'attendance_date' => $lockedRecord->attendance_date?->toDateString(),
-                'shift_id' => $lockedRecord->shift_id,
-                'site_id' => $lockedRecord->site_id,
-                'check_in' => $lockedRecord->check_in ? substr((string) $lockedRecord->check_in, 0, 5) : null,
-                'check_out' => $now,
-                'status' => $lockedRecord->status ?: 'on_time',
+        $lockedRecord = AttendanceRecord::query()->whereKey($existing->id)->lockForUpdate()->firstOrFail();
+        if (filled($lockedRecord->check_out)) {
+            throw ValidationException::withMessages([
+                'check_out' => 'Vous êtes déjà pointé en sortie pour aujourd’hui.',
             ]);
+        }
+        $this->closeActiveBreak($lockedRecord, $at);
+        $payload = $this->withMetrics([
+            'company_id' => (int) $lockedRecord->company_id,
+            'employee_id' => (int) $lockedRecord->employee_id,
+            'attendance_date' => $lockedRecord->attendance_date?->toDateString(),
+            'shift_id' => $lockedRecord->shift_id,
+            'site_id' => $lockedRecord->site_id,
+            'check_in' => $lockedRecord->check_in ? substr((string) $lockedRecord->check_in, 0, 5) : null,
+            'check_out' => $time,
+            'status' => $lockedRecord->status ?: 'on_time',
+        ]);
 
-            $record = $this->repository->update($lockedRecord, $payload);
-            $this->audit->log('attendance_record.check_out', $record, [
-                'employee_id' => $record->employee_id,
-            ]);
-        });
+        $record = $this->repository->update($lockedRecord, $payload);
+        $this->audit->log('attendance_record.check_out', $record, [
+            'employee_id' => $record->employee_id,
+        ]);
 
-        return $this->showForActor($actor);
+        return $record;
     }
 
     private function resolveEmployee(User $actor): Employee
@@ -305,13 +355,15 @@ final class SelfServiceAttendanceService
             ->first();
     }
 
-    private function openRecord(int $companyId, int $employeeId): ?AttendanceRecord
+    private function openRecord(int $companyId, int $employeeId, ?Carbon $at = null): ?AttendanceRecord
     {
+        $day = ($at ?? Carbon::now())->copy()->startOfDay();
+
         return AttendanceRecord::query()
             ->where('company_id', $companyId)
             ->where('employee_id', $employeeId)
-            ->whereDate('attendance_date', '>=', Carbon::yesterday()->toDateString())
-            ->whereDate('attendance_date', '<=', Carbon::today()->toDateString())
+            ->whereDate('attendance_date', '>=', $day->copy()->subDay()->toDateString())
+            ->whereDate('attendance_date', '<=', $day->toDateString())
             ->whereNotNull('check_in')
             ->whereNull('check_out')
             ->orderByDesc('attendance_date')

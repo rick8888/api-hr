@@ -31,6 +31,9 @@ class StoreSiteRequest extends FormRequest
             'city' => ['nullable', 'string', 'max:120'],
             'address' => ['nullable', 'string', 'max:2000'],
             'description' => ['nullable', 'string', 'max:2000'],
+            'latitude' => ['nullable', 'numeric', 'between:-90,90', 'required_with:longitude'],
+            'longitude' => ['nullable', 'numeric', 'between:-180,180', 'required_with:latitude'],
+            'geofence_radius_m' => ['nullable', 'integer', 'min:20', 'max:50000'],
             'active' => ['nullable', 'boolean'],
         ];
     }

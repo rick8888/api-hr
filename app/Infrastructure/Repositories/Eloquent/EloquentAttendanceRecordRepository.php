@@ -21,7 +21,7 @@ final class EloquentAttendanceRecordRepository implements AttendanceRecordReposi
         }
 
         return AttendanceRecord::query()
-            ->with(['employee', 'shift', 'site', 'breaks'])
+            ->with(['employee', 'shift', 'site', 'breaks', 'clockEvents'])
             ->where('company_id', $companyId)
             ->when($filters['date'] ?? null, fn ($q, $date) => $q->whereDate('attendance_date', $date))
             ->when($filters['from'] ?? null, fn ($q, $date) => $q->whereDate('attendance_date', '>=', $date))
@@ -29,6 +29,10 @@ final class EloquentAttendanceRecordRepository implements AttendanceRecordReposi
             ->when($filters['employee_id'] ?? null, fn ($q, $id) => $q->where('employee_id', (int) $id))
             ->when($employeeIds !== [], fn ($q) => $q->whereIn('employee_id', $employeeIds))
             ->when($filters['status'] ?? null, fn ($q, $status) => $q->where('status', $status))
+            ->when(
+                array_key_exists('needs_review', $filters) && $filters['needs_review'] !== null && $filters['needs_review'] !== '',
+                fn ($q) => $q->where('needs_review', filter_var($filters['needs_review'], FILTER_VALIDATE_BOOLEAN)),
+            )
             ->orderByDesc('attendance_date')
             ->orderByDesc('id')
             ->get();

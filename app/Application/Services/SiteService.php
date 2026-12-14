@@ -121,6 +121,9 @@ final class SiteService
             'city' => $site->city,
             'address' => $site->address,
             'description' => $site->description,
+            'latitude' => $site->latitude,
+            'longitude' => $site->longitude,
+            'geofence_radius_m' => $site->geofence_radius_m,
             'active' => $site->is_active,
         ];
     }

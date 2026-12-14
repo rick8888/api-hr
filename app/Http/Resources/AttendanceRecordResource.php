@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Resources;
 
 use App\Domain\Attendance\Models\AttendanceBreak;
+use App\Domain\Attendance\Models\AttendanceClockEvent;
 use App\Domain\Attendance\Models\AttendanceRecord;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
@@ -54,6 +55,26 @@ class AttendanceRecordResource extends JsonResource
                 ])
                 ->values()),
             'status' => $this->status,
+            'needs_review' => (bool) $this->needs_review,
+            'review_flags' => is_array($this->review_flags) ? $this->review_flags : [],
+            'reviewed_at' => $this->reviewed_at?->toIso8601String(),
+            'clock_events' => $this->whenLoaded('clockEvents', fn () => $this->resource->clockEvents
+                ->map(fn (AttendanceClockEvent $event) => [
+                    'id' => $event->id,
+                    'type' => $event->type,
+                    'status' => $event->status,
+                    'occurred_at' => $event->occurred_at?->toIso8601String(),
+                    'received_at' => $event->received_at?->toIso8601String(),
+                    'offline' => (bool) $event->offline,
+                    'sync_delay_minutes' => (int) $event->sync_delay_minutes,
+                    'latitude' => $event->latitude,
+                    'longitude' => $event->longitude,
+                    'accuracy_m' => $event->accuracy_m,
+                    'gps_error' => $event->gps_error,
+                    'distance_m' => $event->distance_m,
+                    'flags' => $event->flags ?? [],
+                ])
+                ->values()),
             'created_at' => $this->created_at?->toIso8601String(),
             'updated_at' => $this->updated_at?->toIso8601String(),
         ];

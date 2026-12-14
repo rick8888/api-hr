@@ -132,10 +132,12 @@ Route::prefix('v1')->group(function () {
             Route::get('self-service/payslips/{payroll}', [SelfServicePayslipsController::class, 'show']);
 
             Route::get('attendance', [SelfServiceAttendanceController::class, 'show']);
-            Route::post('attendance/check-in', [SelfServiceAttendanceController::class, 'checkIn']);
-            Route::post('attendance/check-out', [SelfServiceAttendanceController::class, 'checkOut']);
-            Route::post('attendance/break/start', [SelfServiceAttendanceController::class, 'startBreak']);
-            Route::post('attendance/break/end', [SelfServiceAttendanceController::class, 'endBreak']);
+            Route::middleware('idempotent')->group(function () {
+                Route::post('attendance/check-in', [SelfServiceAttendanceController::class, 'checkIn']);
+                Route::post('attendance/check-out', [SelfServiceAttendanceController::class, 'checkOut']);
+                Route::post('attendance/break/start', [SelfServiceAttendanceController::class, 'startBreak']);
+                Route::post('attendance/break/end', [SelfServiceAttendanceController::class, 'endBreak']);
+            });
             Route::get('leave-balance', [SelfServiceLeaveBalanceController::class, 'show']);
         });
 
@@ -335,6 +337,7 @@ Route::prefix('v1')->group(function () {
             Route::apiResource('attendance-records', AttendanceRecordController::class)
                 ->parameters(['attendance-records' => 'attendance_record'])
                 ->only(['index', 'store', 'update', 'destroy']);
+            Route::patch('attendance-records/{attendance_record}/review', [AttendanceRecordController::class, 'review']);
 
             Route::patch('regularizations/{regularization}/status', [RegularizationController::class, 'updateStatus']);
         });
@@ -346,8 +349,10 @@ Route::prefix('v1')->group(function () {
 
         Route::middleware('permission:leave.manage|self_service.access')->group(function () {
             Route::get('leave-requests/filter-options', [LeaveRequestController::class, 'filterOptions']);
+            Route::post('leave-requests', [LeaveRequestController::class, 'store'])->middleware('idempotent');
             Route::apiResource('leave-requests', LeaveRequestController::class)
-                ->parameters(['leave-requests' => 'leave_request']);
+                ->parameters(['leave-requests' => 'leave_request'])
+                ->except(['store']);
             Route::patch('leave-requests/{leave_request}/status', [LeaveRequestController::class, 'updateStatus']);
 
             Route::get('leave-balances', [LeaveBalanceController::class, 'index']);
