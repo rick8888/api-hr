@@ -1,0 +1,52 @@
+{
+  "SYSCOHADA": {
+    "description": "[À VALIDER expert-comptable] Plan SYSCOHADA révisé (2017) — journal de paie. Comptes à 4 chiffres, surchargeables par société (settings.accounting).",
+    "countries": ["CD", "CI", "SN", "CM", "BJ", "BF", "ML", "NE", "TG", "GA", "CG", "TD", "CF", "GQ", "GN", "GW", "KM"],
+    "journal": "SAL",
+    "accounts": {
+      "salary_national": { "number": "6611", "label": "Appointements, salaires et commissions (personnel national)" },
+      "salary_foreign": { "number": "6621", "label": "Appointements, salaires et commissions (personnel non national)" },
+      "bonus_national": { "number": "6612", "label": "Primes et gratifications (personnel national)" },
+      "bonus_foreign": { "number": "6622", "label": "Primes et gratifications (personnel non national)" },
+      "paid_leave_national": { "number": "6613", "label": "Congés payés (personnel national)" },
+      "paid_leave_foreign": { "number": "6623", "label": "Congés payés (personnel non national)" },
+      "termination_national": { "number": "6614", "label": "Indemnités de préavis et de licenciement (personnel national)" },
+      "termination_foreign": { "number": "6624", "label": "Indemnités de préavis et de licenciement (personnel non national)" },
+      "other_pay_national": { "number": "6618", "label": "Autres rémunérations directes (personnel national)" },
+      "other_pay_foreign": { "number": "6628", "label": "Autres rémunérations directes (personnel non national)" },
+      "housing_allowance": { "number": "6631", "label": "Indemnités de logement" },
+      "transport_allowance": { "number": "6634", "label": "Indemnités de transport" },
+      "social_charges_national": { "number": "6641", "label": "Charges sociales (personnel national)" },
+      "social_charges_foreign": { "number": "6642", "label": "Charges sociales (personnel non national)" },
+      "tax_on_salaries": { "number": "6413", "label": "Taxes sur appointements et salaires" },
+      "vocational_training": { "number": "6415", "label": "Formation professionnelle continue" },
+      "personnel_advances": { "number": "4210", "label": "Personnel, avances et acomptes" },
+      "personnel_payable": { "number": "4220", "label": "Personnel, rémunérations dues" },
+      "social_security": { "number": "4311", "label": "Sécurité sociale (CNSS)" },
+      "other_social_bodies": { "number": "4380", "label": "Autres organismes sociaux" },
+      "state_taxes": { "number": "4421", "label": "État, impôts et taxes" },
+      "withholding_tax": { "number": "4472", "label": "État, impôts retenus à la source sur salaires" }
+    },
+    "earning_rules": [
+      { "pattern": "^STC_PREAVIS$|^STC_LICENCIEMENT$|PREAVIS|LICENCIEMENT|SEVERANCE", "account": "termination" },
+      { "pattern": "^STC_CONGES$|CONGE|LEAVE", "account": "paid_leave" },
+      { "pattern": "LOGEMENT|HOUSING", "account": "housing_allowance" },
+      { "pattern": "TRANSPORT", "account": "transport_allowance" },
+      { "pattern": "PRIME|BONUS|GRATIF|ANCIENNETE|SENIORITY|13E|TREIZIEME", "account": "bonus" },
+      { "pattern": "^BASE_SALARY$|SALAIRE|SALARY|HEURES_SUP|OVERTIME", "account": "salary" }
+    ],
+    "default_earning_account": "other_pay",
+    "taxes": {
+      "CNSS_RDC": { "employee_credit": "social_security", "employer_expense": "social_charges", "employer_credit": "social_security" },
+      "IPR": { "employee_credit": "withholding_tax" },
+      "INPP": { "employer_expense": "vocational_training", "employer_credit": "other_social_bodies" },
+      "ONEM": { "employer_expense": "tax_on_salaries", "employer_credit": "other_social_bodies" },
+      "IERE": { "employer_expense": "tax_on_salaries", "employer_credit": "state_taxes" }
+    },
+    "tax_patterns": [
+      { "pattern": "CNSS|INSS|CSS|IPRES|CNPS|CRRAE|SOCIAL", "employee_credit": "social_security", "employer_expense": "social_charges", "employer_credit": "social_security" },
+      { "pattern": "^IPR|^IR$|^IRPP|^ITS|^IUTS|^IGR|^IRG|^IMPOT", "employee_credit": "withholding_tax", "employer_expense": "tax_on_salaries", "employer_credit": "withholding_tax" }
+    ],
+    "default_tax": { "employee_credit": "other_social_bodies", "employer_expense": "social_charges", "employer_credit": "other_social_bodies" }
+  }
+}

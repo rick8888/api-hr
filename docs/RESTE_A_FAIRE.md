@@ -1,0 +1,45 @@
+# Reste à faire — SIRH Afrique / RDC
+
+> Mis à jour le 14 décembre 2026, à la clôture de la phase 1 (commits `d658a31` côté `HR`, `b15f905` côté `front-bravo`, poussés sur `main`).
+> Détail de l'audit et de la feuille de route : [`AUDIT_SIRH_2026-12-14.md`](AUDIT_SIRH_2026-12-14.md).
+
+## 1. Clôture de la phase 1
+
+| # | Sujet | Détail | Qui |
+|---|---|---|---|
+| 1.1 | **Validation juridique RDC** | Faire valider par un cabinet local tous les paramètres marqués `[À VALIDER]` : barème IPR et ordre plafond 30 % / réduction pour charges de famille, IERE 25 %, assiettes CNSS du logement et du transport, INPP selon l'effectif, préavis (14 j + 7 j par an), congé annuel (12 j + 1 j par 5 ans), règle « salaire de référence le plus favorable au salarié » du décompte final. | Métier / cabinet |
+| 1.2 | Retrait des mentions `[À VALIDER]` | Une fois la validation obtenue : mettre à jour `database/data/legal-taxes.json`, `database/data/termination-rules.json`, `DrcTaxSeeder`, et la note de règles affichée en pied du PDF de solde de tout compte. | Dev |
+| 1.3 | **Vérification dans le navigateur** | Parcourir : Paie → Taux de change, Lots de paiement, Décomptes finaux ; fiche salarié → onglet Fiscalité & paiement ; création d'un salarié (étape 2) ; téléchargement des PDF (bulletin bi-devise, solde de tout compte). | Métier + Dev |
+| 1.4 | Supprimer les maquettes | `src/pages/EmployeeShow.vue` et `src/pages/EditEmployee.vue` (front) ne sont plus routés (redirection vers `/employees/view/:id`) : à supprimer après accord. | Dev |
+| 1.5 | **Formats bancaires réels** | Remplacer l'export CSV générique des lots de paiement par les formats Rawbank, Equity BCDC, TMB et les fichiers B2C M-Pesa / Orange Money / Airtel Money (obtenir les spécifications auprès des banques et opérateurs). | Dev + partenaires |
+| 1.6 | **Mise en production** | `php artisan migrate` sur le serveur. Avant d'activer l'auth par cookie (`SANCTUM_SPA_COOKIE=true`, `VITE_AUTH_MODE=cookie`) : configurer `SESSION_DOMAIN`, `SANCTUM_STATEFUL_DOMAINS`, `CORS_ALLOWED_ORIGINS` explicites et `CORS_SUPPORTS_CREDENTIALS=true`. | Dev / ops |
+| 1.7 | Taux de change officiels | Aujourd'hui saisis à la main (taux plateforme ou société). Prévoir une alimentation quotidienne du taux BCC. | Dev |
+
+## 2. Phase 2 (3 à 6 mois) : « Différenciation »
+
+Ordre de réalisation proposé (valeur client d'abord) :
+
+| # | Sujet | Contenu attendu | Statut |
+|---|---|---|---|
+| 2.1 | **Export comptable SYSCOHADA** | Journal de salaires équilibré : 661x/662x (national / non national), 663x indemnités forfaitaires, 664x charges sociales, 641x taxes (INPP, ONEM, IERE), 421 avances, 422 nets par matricule, 4311 CNSS, 4380 INPP/ONEM, 4421 IERE, 4472 IPR. Plan dans `database/data/accounting-plans.json`, surchargeable par société (`settings.accounting`). API `GET /payroll/accounting-export` (+ `/csv`), écran Paie → Export comptable. **Reste** : faire valider le plan par un expert-comptable `[À VALIDER]`, écran de paramétrage des comptes par société, formats d’import Sage / Tompro / Odoo. | ✅ Livré (v1) |
+| 2.2 | **Clôture de période et rappels rétroactifs** | Verrouillage d'un mois de paie ; recalcul d'un mois clos générant un différentiel (rappel ou trop-perçu) injecté dans la paie suivante, avec traçabilité. | À faire |
+| 2.3 | **Simulateur brut ↔ net** | Endpoint backend unique utilisant le vrai moteur (net → brut par itération), écran front ; remplace l'ancien simulateur JS marocain supprimé en phase 1. | À faire |
+| 2.4 | **Récapitulatifs annuels** | Livre de paie annuel, récapitulatif annuel IPR / CNSS par salarié, attestation de revenus. | À faire |
+| 2.5 | Intégration des pointeuses ZKTeco | Import des pointages (push SDK / fichier), rapprochement avec les shifts. | À faire |
+| 2.6 | PWA hors-ligne du libre-service | Consultation des bulletins, demandes de congé et pointage sans réseau, synchronisation différée. | À faire |
+| 2.7 | Qualité front | Découpage des composants géants (`EmployeeView.vue` ~2 200 lignes, `NewEmployee.vue`), Vitest + Playwright, configuration ESLint (absente). | À faire |
+
+## 3. Phase 3 (6 à 12 mois) : « Plateforme Afrique »
+
+- Packs pays gérés en interface (cotisations, barèmes, règles de rupture, congés).
+- i18n anglais et portugais (Angola, Mozambique).
+- Zones CEMAC et UEMOA (Cameroun, Gabon, Congo, Sénégal, Côte d'Ivoire…).
+- API ouverte et connecteurs bancaires.
+- Tableaux de bord RH : turnover, masse salariale, coût par site.
+
+## 4. Points de vigilance connus
+
+- Toute nouvelle règle légale RDC doit porter la mention `[À VALIDER]` tant qu'elle n'est pas confirmée.
+- Convention des montants : base contractuelle en devise du contrat ; `default_value` des composants et modificateurs en devise fiscale du pays.
+- Les bulletins sont supprimés logiquement (`SoftDeletes`) : un recalcul complet d'une période passe par un `forceDelete`.
+- Les données démo RDC (`DemoRdcSeeder`) sont régénérables en local ; les taux de change démo sont indicatifs (source « DEMO »).

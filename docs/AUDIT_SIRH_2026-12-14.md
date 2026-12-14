@@ -209,3 +209,9 @@ Trois axes de différenciation :
 3. **Formats bancaires réels** (Rawbank, Equity BCDC, TMB) et fichiers B2C des opérateurs Mobile Money.
 4. **PDF, suites** : le pied du solde de tout compte affiche la note de règles « [À VALIDER] » tant que la validation juridique n’est pas faite. Démo RDC (régénérée en local le 14/12/2026) : 6 salariés dont un expatrié sous contrat USD (IERE, net versé en USD), taux USD→CDF mensuels propres à la société, personnes à charge, paiements banque / M-Pesa / Orange Money / Airtel Money, 3 mois de bulletins, noms entièrement fictifs, congé annuel RDC (12 j + 1 j par 5 ans d’ancienneté [À VALIDER], report, congés pris) visible sur le bulletin et le décompte final. Bulletin PDF ramené à une page A4 (lignes de présence nulles masquées).
 5. **Mise en production** : `php artisan migrate` (fait en local) ; avant d'activer le mode cookie, configurer `SESSION_DOMAIN`, `SANCTUM_STATEFUL_DOMAINS` et les origines CORS.
+
+## 10. Avancement — Phase 2
+
+Suivi détaillé dans [`RESTE_A_FAIRE.md`](RESTE_A_FAIRE.md).
+
+- **2.1 Export comptable SYSCOHADA (v1, 14/12/2026)** : journal de paie équilibré par période, ventilation personnel national / non national, comptes de tiers par matricule, surcharges de comptes par société, aperçu et CSV (« ; », UTF-8 BOM, décimales à virgule). Plan par défaut `[À VALIDER expert-comptable]`.

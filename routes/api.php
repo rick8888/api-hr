@@ -30,6 +30,7 @@ use App\Http\Controllers\Api\EmployeeDependentController;
 use App\Http\Controllers\Api\ExchangeRateController;
 use App\Http\Controllers\Api\FinalSettlementController;
 use App\Http\Controllers\Api\PaymentBatchController;
+use App\Http\Controllers\Api\PayrollAccountingExportController;
 use App\Http\Controllers\Api\EmployeeStructureController;
 use App\Http\Controllers\Api\EntityStatusController;
 use App\Http\Controllers\Api\EquipmentAssignmentController;
@@ -214,6 +215,8 @@ Route::prefix('v1')->group(function () {
             Route::get('payment-batches/{paymentBatch}/export', [PaymentBatchController::class, 'export']);
             Route::post('payment-batches/{paymentBatch}/mark-paid', [PaymentBatchController::class, 'markPaid']);
             Route::post('payment-batches/{paymentBatch}/cancel', [PaymentBatchController::class, 'cancel']);
+            Route::get('payroll/accounting-export', [PayrollAccountingExportController::class, 'show']);
+            Route::get('payroll/accounting-export/csv', [PayrollAccountingExportController::class, 'csv']);
         });
 
         Route::middleware('permission:payroll.manage|platform.manage')->group(function () {
