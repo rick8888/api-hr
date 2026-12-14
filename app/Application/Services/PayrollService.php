@@ -8,6 +8,7 @@ use App\Application\DTO\Payroll\PayrollResult;
 use App\Domain\Company\Models\Company;
 use App\Domain\Employee\Models\Employee;
 use App\Domain\Payroll\Models\Payroll;
+use App\Domain\Payroll\Models\PayrollPeriodClosure;
 use App\Domain\Payroll\Repositories\PayrollRepositoryInterface;
 use App\Engines\Exceptions\PayrollException;
 use App\Engines\PayrollEngine;
@@ -50,6 +51,8 @@ final class PayrollService
      */
     public function generate(Employee $employee, string $period, ?int $userId = null): Payroll
     {
+        $this->ensurePeriodOpen((int) $employee->company_id, $period);
+
         $existing = $this->repository->findByEmployeeAndPeriod($employee->id, $period);
         if ($existing !== null && in_array($existing->status, [Payroll::STATUS_VALIDATED, Payroll::STATUS_PAID], true)) {
             throw new PayrollException(
@@ -175,6 +178,15 @@ final class PayrollService
             'failed' => 0,
             'details' => [],
         ];
+
+        if (PayrollPeriodClosure::isClosed((int) $company->id, $period)) {
+            foreach ($this->eligibleEmployees($company, $period) as $employee) {
+                $report['skipped']++;
+                $report['details'][] = $this->detail($employee, 'skipped', "période {$period} clôturée");
+            }
+
+            return $report;
+        }
 
         foreach ($this->eligibleEmployees($company, $period) as $employee) {
             $existing = $this->repository->findByEmployeeAndPeriod($employee->id, $period);
@@ -320,6 +332,16 @@ final class PayrollService
         ];
     }
 
+    /** Refuse toute modification de bulletin sur une période clôturée. */
+    public function ensurePeriodOpen(int $companyId, string $period): void
+    {
+        if (PayrollPeriodClosure::isClosed($companyId, $period)) {
+            throw new PayrollException(
+                "La période {$period} est clôturée : rouvrez-la (motif obligatoire) ou passez par un rappel rétroactif."
+            );
+        }
+    }
+
     public function preview(Employee $employee, string $period): PayrollResult
     {
         return $this->engine->run($employee, $period, assumeUnrecordedAttendancePayable: true);
@@ -350,6 +372,11 @@ final class PayrollService
             throw new PayrollException(
                 "Transition de statut « {$payroll->status} » vers « {$status} » non autorisée."
             );
+        }
+
+        // Période clôturée : seul le paiement d'un bulletin validé reste possible.
+        if (! ($payroll->status === Payroll::STATUS_VALIDATED && $status === Payroll::STATUS_PAID)) {
+            $this->ensurePeriodOpen((int) $payroll->company_id, (string) $payroll->period);
         }
 
         $from = $payroll->status;
@@ -390,6 +417,8 @@ final class PayrollService
 
     public function delete(Payroll $payroll): bool
     {
+        $this->ensurePeriodOpen((int) $payroll->company_id, (string) $payroll->period);
+
         if ($payroll->isLocked()) {
             throw new PayrollException(
                 "Impossible de supprimer un bulletin « {$payroll->status} ». Annulez-le ou repassez-le en calculé avant suppression."

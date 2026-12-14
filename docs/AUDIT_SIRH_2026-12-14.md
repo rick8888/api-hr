@@ -215,3 +215,4 @@ Trois axes de différenciation :
 Suivi détaillé dans [`RESTE_A_FAIRE.md`](RESTE_A_FAIRE.md).
 
 - **2.1 Export comptable SYSCOHADA (v1, 14/12/2026)** : journal de paie équilibré par période, ventilation personnel national / non national, comptes de tiers par matricule, surcharges de comptes par société, aperçu et CSV (« ; », UTF-8 BOM, décimales à virgule). Plan par défaut `[À VALIDER expert-comptable]`.
+- **2.2 Clôture de période et rappels rétroactifs (v1, 14/12/2026)** : mois de paie figé après clôture (réouverture motivée et auditée) ; corrections par rappel ou trop-perçu calculé rubrique par rubrique et versé sur une période ouverte, sans jamais modifier le bulletin d'origine. Règle fiscale du rappel `[À VALIDER]`.

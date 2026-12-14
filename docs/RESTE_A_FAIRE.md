@@ -1,6 +1,6 @@
 # Reste à faire — SIRH Afrique / RDC
 
-> Mis à jour le 14 décembre 2026, à la clôture de la phase 1 (commits `d658a31` côté `HR`, `b15f905` côté `front-bravo`, poussés sur `main`).
+> Mis à jour le 14 décembre 2026 : phase 1 close (commits `d658a31` / `b15f905`), phase 2 en cours (2.1 et 2.2 livrés).
 > Détail de l'audit et de la feuille de route : [`AUDIT_SIRH_2026-12-14.md`](AUDIT_SIRH_2026-12-14.md).
 
 ## 1. Clôture de la phase 1
@@ -22,7 +22,7 @@ Ordre de réalisation proposé (valeur client d'abord) :
 | # | Sujet | Contenu attendu | Statut |
 |---|---|---|---|
 | 2.1 | **Export comptable SYSCOHADA** | Journal de salaires équilibré : 661x/662x (national / non national), 663x indemnités forfaitaires, 664x charges sociales, 641x taxes (INPP, ONEM, IERE), 421 avances, 422 nets par matricule, 4311 CNSS, 4380 INPP/ONEM, 4421 IERE, 4472 IPR. Plan dans `database/data/accounting-plans.json`, surchargeable par société (`settings.accounting`). API `GET /payroll/accounting-export` (+ `/csv`), écran Paie → Export comptable. **Reste** : faire valider le plan par un expert-comptable `[À VALIDER]`, écran de paramétrage des comptes par société, formats d’import Sage / Tompro / Odoo. | ✅ Livré (v1) |
-| 2.2 | **Clôture de période et rappels rétroactifs** | Verrouillage d'un mois de paie ; recalcul d'un mois clos générant un différentiel (rappel ou trop-perçu) injecté dans la paie suivante, avec traçabilité. | À faire |
+| 2.2 | **Clôture de période et rappels rétroactifs** | Clôture d'un mois (bulletins tous validés / payés, totaux figés), blocage du recalcul, de l'annulation et de la suppression (paiement toujours permis), réouverture motivée et tracée. Rappel : recalcul d'un bulletin validé, écart par rubrique, injection `RAPPEL_AAAAMM` (imposable, cible GROSS) / `RAPPEL_NI_AAAAMM` (non imposable, cible NET) dans une période ouverte, trop-perçu en retenue, déduction des rappels déjà appliqués, annulation. API `payroll/period-closures` et `payroll/retro-adjustments`, écran Paie → Clôtures & rappels. **Reste** : faire valider la règle fiscale du rappel `[À VALIDER]` (imposition dans le mois de versement, sans reliquidation de l'IPR d'origine), rappels collectifs (augmentation générale sur toute la société), mention du rappel dans les déclarations CNSS / IPR du mois. | ✅ Livré (v1) |
 | 2.3 | **Simulateur brut ↔ net** | Endpoint backend unique utilisant le vrai moteur (net → brut par itération), écran front ; remplace l'ancien simulateur JS marocain supprimé en phase 1. | À faire |
 | 2.4 | **Récapitulatifs annuels** | Livre de paie annuel, récapitulatif annuel IPR / CNSS par salarié, attestation de revenus. | À faire |
 | 2.5 | Intégration des pointeuses ZKTeco | Import des pointages (push SDK / fichier), rapprochement avec les shifts. | À faire |

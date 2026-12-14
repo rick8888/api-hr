@@ -31,6 +31,7 @@ use App\Http\Controllers\Api\ExchangeRateController;
 use App\Http\Controllers\Api\FinalSettlementController;
 use App\Http\Controllers\Api\PaymentBatchController;
 use App\Http\Controllers\Api\PayrollAccountingExportController;
+use App\Http\Controllers\Api\PayrollClosureController;
 use App\Http\Controllers\Api\EmployeeStructureController;
 use App\Http\Controllers\Api\EntityStatusController;
 use App\Http\Controllers\Api\EquipmentAssignmentController;
@@ -217,6 +218,14 @@ Route::prefix('v1')->group(function () {
             Route::post('payment-batches/{paymentBatch}/cancel', [PaymentBatchController::class, 'cancel']);
             Route::get('payroll/accounting-export', [PayrollAccountingExportController::class, 'show']);
             Route::get('payroll/accounting-export/csv', [PayrollAccountingExportController::class, 'csv']);
+            Route::get('payroll/period-closures', [PayrollClosureController::class, 'index']);
+            Route::get('payroll/period-closures/status', [PayrollClosureController::class, 'status']);
+            Route::post('payroll/period-closures', [PayrollClosureController::class, 'close']);
+            Route::post('payroll/period-closures/{payrollPeriodClosure}/reopen', [PayrollClosureController::class, 'reopen']);
+            Route::get('payroll/retro-adjustments', [PayrollClosureController::class, 'retroIndex']);
+            Route::post('payroll/retro-adjustments/preview', [PayrollClosureController::class, 'retroPreview']);
+            Route::post('payroll/retro-adjustments', [PayrollClosureController::class, 'retroStore']);
+            Route::post('payroll/retro-adjustments/{payrollRetroAdjustment}/cancel', [PayrollClosureController::class, 'retroCancel']);
         });
 
         Route::middleware('permission:payroll.manage|platform.manage')->group(function () {
