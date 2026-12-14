@@ -32,6 +32,7 @@ use App\Http\Controllers\Api\FinalSettlementController;
 use App\Http\Controllers\Api\PaymentBatchController;
 use App\Http\Controllers\Api\PayrollAccountingExportController;
 use App\Http\Controllers\Api\PayrollClosureController;
+use App\Http\Controllers\Api\PayrollSimulationController;
 use App\Http\Controllers\Api\EmployeeStructureController;
 use App\Http\Controllers\Api\EntityStatusController;
 use App\Http\Controllers\Api\EquipmentAssignmentController;
@@ -309,6 +310,8 @@ Route::prefix('v1')->group(function () {
 
         Route::middleware('permission:payroll.view|payroll.manage')->group(function () {
             Route::get('payroll-settings', [PayrollSettingsController::class, 'show']);
+            Route::get('payroll/simulator/components', [PayrollSimulationController::class, 'components']);
+            Route::post('payroll/simulator', [PayrollSimulationController::class, 'simulate']);
             Route::get('payrolls', [PayrollController::class, 'index']);
             Route::get('payrolls/{payroll}', [PayrollController::class, 'show']);
             Route::get('payrolls/{payroll}/pdf', [PayrollController::class, 'downloadPdf']);

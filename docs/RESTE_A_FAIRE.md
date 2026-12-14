@@ -1,6 +1,6 @@
 # Reste à faire — SIRH Afrique / RDC
 
-> Mis à jour le 14 décembre 2026 : phase 1 close (commits `d658a31` / `b15f905`), phase 2 en cours (2.1 et 2.2 livrés).
+> Mis à jour le 14 décembre 2026 : phase 1 close (commits `d658a31` / `b15f905`), phase 2 en cours (2.1, 2.2 et 2.3 livrés).
 > Détail de l'audit et de la feuille de route : [`AUDIT_SIRH_2026-12-14.md`](AUDIT_SIRH_2026-12-14.md).
 
 ## 1. Clôture de la phase 1
@@ -23,7 +23,7 @@ Ordre de réalisation proposé (valeur client d'abord) :
 |---|---|---|---|
 | 2.1 | **Export comptable SYSCOHADA** | Journal de salaires équilibré : 661x/662x (national / non national), 663x indemnités forfaitaires, 664x charges sociales, 641x taxes (INPP, ONEM, IERE), 421 avances, 422 nets par matricule, 4311 CNSS, 4380 INPP/ONEM, 4421 IERE, 4472 IPR. Plan dans `database/data/accounting-plans.json`, surchargeable par société (`settings.accounting`). API `GET /payroll/accounting-export` (+ `/csv`), écran Paie → Export comptable. **Reste** : faire valider le plan par un expert-comptable `[À VALIDER]`, écran de paramétrage des comptes par société, formats d’import Sage / Tompro / Odoo. | ✅ Livré (v1) |
 | 2.2 | **Clôture de période et rappels rétroactifs** | Clôture d'un mois (bulletins tous validés / payés, totaux figés), blocage du recalcul, de l'annulation et de la suppression (paiement toujours permis), réouverture motivée et tracée. Rappel : recalcul d'un bulletin validé, écart par rubrique, injection `RAPPEL_AAAAMM` (imposable, cible GROSS) / `RAPPEL_NI_AAAAMM` (non imposable, cible NET) dans une période ouverte, trop-perçu en retenue, déduction des rappels déjà appliqués, annulation. API `payroll/period-closures` et `payroll/retro-adjustments`, écran Paie → Clôtures & rappels. **Reste** : faire valider la règle fiscale du rappel `[À VALIDER]` (imposition dans le mois de versement, sans reliquidation de l'IPR d'origine), rappels collectifs (augmentation générale sur toute la société), mention du rappel dans les déclarations CNSS / IPR du mois. | ✅ Livré (v1) |
-| 2.3 | **Simulateur brut ↔ net** | Endpoint backend unique utilisant le vrai moteur (net → brut par itération), écran front ; remplace l'ancien simulateur JS marocain supprimé en phase 1. | À faire |
+| 2.3 | **Simulateur brut ↔ net** | Simulation sur hypothèse par le vrai moteur (salarié fictif dans une transaction annulée : rubriques, cotisations, IPR, IERE, éléments variables globaux et taux de change réels de la société). Brut → net et net → brut (méthode de la sécante, en CDF ou USD), personnes à charge, ancienneté, expatrié, primes au choix ; net, détail des retenues et coût employeur. API `GET payroll/simulator/components`, `POST payroll/simulator` ; écran Paie → Simulateur brut ↔ net. **Reste** : export PDF de la simulation (proposition d'embauche), comparaison de plusieurs scénarios côte à côte. L'ancien écran « Simulateur de paie » (aperçu d'un salarié existant) est conservé. | ✅ Livré (v1) |
 | 2.4 | **Récapitulatifs annuels** | Livre de paie annuel, récapitulatif annuel IPR / CNSS par salarié, attestation de revenus. | À faire |
 | 2.5 | Intégration des pointeuses ZKTeco | Import des pointages (push SDK / fichier), rapprochement avec les shifts. | À faire |
 | 2.6 | PWA hors-ligne du libre-service | Consultation des bulletins, demandes de congé et pointage sans réseau, synchronisation différée. | À faire |
