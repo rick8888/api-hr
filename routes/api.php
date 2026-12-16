@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Http\Controllers\Api\AdminDashboardController;
+use App\Http\Controllers\Api\AttendanceDeviceController;
 use App\Http\Controllers\Api\AttendanceRecordController;
 use App\Http\Controllers\Api\AttendanceTypeController;
 use App\Http\Controllers\Api\AuthController;
@@ -340,6 +341,16 @@ Route::prefix('v1')->group(function () {
                 ->parameters(['attendance-records' => 'attendance_record'])
                 ->only(['index', 'store', 'update', 'destroy']);
             Route::patch('attendance-records/{attendance_record}/review', [AttendanceRecordController::class, 'review']);
+
+            // 2.5 — Pointeuses ZKTeco
+            Route::get('attendance-devices/punches', [AttendanceDeviceController::class, 'punches']);
+            Route::post('attendance-devices/import', [AttendanceDeviceController::class, 'import'])
+                ->middleware('throttle:20,1');
+            Route::post('attendance-devices/reprocess', [AttendanceDeviceController::class, 'reprocess']);
+            Route::post('attendance-devices/map-pin', [AttendanceDeviceController::class, 'mapPin']);
+            Route::apiResource('attendance-devices', AttendanceDeviceController::class)
+                ->parameters(['attendance-devices' => 'attendance_device'])
+                ->only(['index', 'store', 'update', 'destroy']);
 
             Route::patch('regularizations/{regularization}/status', [RegularizationController::class, 'updateStatus']);
         });

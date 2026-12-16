@@ -42,6 +42,7 @@ class Employee extends Model
         'is_expatriate',
         'marital_status',
         'matricule',
+        'device_pin',
         'first_name',
         'last_name',
         'email',

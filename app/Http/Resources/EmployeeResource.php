@@ -21,6 +21,7 @@ class EmployeeResource extends JsonResource
             'company_id' => $this->company_id,
             'country_id' => $this->country_id,
             'matricule' => $this->matricule,
+            'device_pin' => $this->device_pin,
             'first_name' => $this->first_name,
             'last_name' => $this->last_name,
             'full_name' => trim($this->first_name.' '.$this->last_name),

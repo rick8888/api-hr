@@ -10,6 +10,10 @@ return Application::configure(basePath: dirname(__DIR__))
         api: __DIR__.'/../routes/api.php',
         commands: __DIR__.'/../routes/console.php',
         health: '/up',
+        then: function () {
+            // Pointeuses ZKTeco (ADMS) : chemins /iclock/* imposés par les appareils.
+            \Illuminate\Support\Facades\Route::group([], base_path('routes/iclock.php'));
+        },
     )
     ->withCommands([
         \App\Console\Commands\ResetProductionDemoData::class,
