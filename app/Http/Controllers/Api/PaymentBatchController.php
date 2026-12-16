@@ -48,6 +48,7 @@ class PaymentBatchController extends Controller
             return response()->json([
                 'data' => PaymentBatchResource::collection($result['batches']),
                 'skipped' => $result['skipped'],
+                'warnings' => $result['warnings'],
             ], Response::HTTP_CREATED);
         });
     }
@@ -55,7 +56,8 @@ class PaymentBatchController extends Controller
     public function export(Request $request, PaymentBatch $paymentBatch): Response
     {
         return $this->guard(function () use ($request, $paymentBatch) {
-            $file = $this->service->exportForActor($request->user(), $paymentBatch);
+            $format = $request->query('format');
+            $file = $this->service->exportForActor($request->user(), $paymentBatch, is_string($format) && $format !== '' ? $format : null);
 
             return response($file['content'], Response::HTTP_OK, [
                 'Content-Type' => $file['mime'],

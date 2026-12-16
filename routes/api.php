@@ -32,6 +32,7 @@ use App\Http\Controllers\Api\EmployeeDependentController;
 use App\Http\Controllers\Api\ExchangeRateController;
 use App\Http\Controllers\Api\FinalSettlementController;
 use App\Http\Controllers\Api\PaymentBatchController;
+use App\Http\Controllers\Api\PaymentFileSettingsController;
 use App\Http\Controllers\Api\PayrollAccountingExportController;
 use App\Http\Controllers\Api\PayrollAccountingSettingsController;
 use App\Http\Controllers\Api\PayrollClosureController;
@@ -223,6 +224,9 @@ Route::prefix('v1')->group(function () {
             Route::post('final-settlements/{finalSettlement}/cancel', [FinalSettlementController::class, 'cancel']);
             Route::get('final-settlements/{finalSettlement}/pdf', [FinalSettlementController::class, 'downloadPdf']);
 
+            // 3.3 — Formats des fichiers de paiement (ISO 20022, M-Pesa, Airtel, Orange, banques, personnalisés).
+            Route::get('payment-file-settings', [PaymentFileSettingsController::class, 'show']);
+            Route::put('payment-file-settings', [PaymentFileSettingsController::class, 'update']);
             Route::get('payment-batches', [PaymentBatchController::class, 'index']);
             Route::post('payment-batches/prepare', [PaymentBatchController::class, 'prepare']);
             Route::get('payment-batches/{paymentBatch}', [PaymentBatchController::class, 'show']);

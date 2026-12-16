@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Application\Services;
 
+use App\Application\Services\Payment\PaymentFileFormats;
+use App\Domain\Company\Models\Company;
 use App\Domain\Employee\Models\Employee;
 use App\Domain\Payment\Models\PaymentBatch;
 use App\Domain\Payment\Models\PaymentBatchItem;
@@ -19,14 +21,15 @@ use Illuminate\Support\Facades\DB;
  * Un lot regroupe les paies VALIDÉES d'une période, pour un mode de paiement,
  * une devise (devise de paiement : net reconverti, ex. USD) et, en Mobile Money,
  * un opérateur — les fichiers de paiement de masse étant propres à chaque opérateur.
- * Le fichier exporté est un CSV générique à adapter au format de la banque
- * ou de l'opérateur (Rawbank, Equity BCDC, M-Pesa B2C, Airtel Money…).
+ * Le fichier exporté suit le format choisi (voir PaymentFileFormats : ISO 20022,
+ * M-Pesa, Airtel Money, Orange Money, Rawbank, Equity BCDC ou format de la société).
  */
 final class PaymentBatchService
 {
     public function __construct(
         private readonly TenantCompanyScope $scope,
         private readonly PayrollService $payrolls,
+        private readonly PaymentFileFormats $formats,
     ) {}
 
     /** @return Collection<int, PaymentBatch> */
@@ -52,7 +55,7 @@ final class PaymentBatchService
     /**
      * Prépare les lots de la période pour un mode de paiement.
      *
-     * @return array{batches: list<PaymentBatch>, skipped: list<array{employee_id: int, matricule: string, reason: string}>}
+     * @return array{batches: list<PaymentBatch>, skipped: list<array{employee_id: int, matricule: string, reason: string}>, warnings: list<array{employee_id: int, matricule: string, reason: string}>}
      */
     public function prepareForActor(User $actor, ?int $requestedCompanyId, string $period, string $method, ?string $operator = null): array
     {
@@ -76,7 +79,9 @@ final class PaymentBatchService
             ->filter(fn (Payroll $p) => $p->employee !== null
                 && ($p->employee->payment_method ?: PaymentBatch::METHOD_BANK) === $method);
 
+        $isDrc = Company::query()->with('country')->find($companyId)?->country?->code === 'CD';
         $skipped = [];
+        $warnings = [];
         $groups = [];
         foreach ($payrolls as $payroll) {
             $employee = $payroll->employee;
@@ -88,6 +93,18 @@ final class PaymentBatchService
             }
             if ($operator !== null && $employeeOperator !== $operator) {
                 continue;
+            }
+            // RDC : numéro au format 243 + 9 chiffres ; préfixe cohérent avec l'opérateur.
+            if ($isDrc && $method === PaymentBatch::METHOD_MOBILE_MONEY) {
+                $msisdn = PaymentFileFormats::drcMsisdn((string) $account);
+                if ($msisdn === null) {
+                    $skipped[] = ['employee_id' => $employee->id, 'matricule' => (string) $employee->matricule, 'reason' => "Numéro Mobile Money invalide pour la RDC : {$account}."];
+                    continue;
+                }
+                $prefixes = PaymentFileFormats::DRC_PREFIXES[$employeeOperator] ?? null;
+                if ($prefixes !== null && ! in_array(substr($msisdn, 3, 2), $prefixes, true)) {
+                    $warnings[] = ['employee_id' => $employee->id, 'matricule' => (string) $employee->matricule, 'reason' => "Le numéro {$account} ne semble pas être un numéro {$employeeOperator} : vérifiez l'opérateur."];
+                }
             }
 
             $amount = round((float) ($payroll->net_payment ?? $payroll->net), 2);
@@ -132,51 +149,30 @@ final class PaymentBatchService
             return $created;
         });
 
-        return ['batches' => $batches, 'skipped' => $skipped];
+        return ['batches' => $batches, 'skipped' => $skipped, 'warnings' => $warnings];
     }
 
     /**
-     * Fichier de paiement (CSV « ; », UTF-8 avec BOM) et passage du lot en « exporté ».
+     * Fichier de paiement au format choisi (sinon format par défaut de la société
+     * pour ce mode / opérateur) ; le lot passe « exporté ».
      *
      * @return array{filename: string, mime: string, content: string}
      */
-    public function exportForActor(User $actor, PaymentBatch $batch): array
+    public function exportForActor(User $actor, PaymentBatch $batch, ?string $format = null): array
     {
         $this->scope->ensureOwnsCompany($actor, $batch->company_id);
         if ($batch->status === PaymentBatch::STATUS_CANCELLED) {
             throw new PayrollException('Ce lot de paiement est annulé.');
         }
 
-        $headers = match ($batch->method) {
-            PaymentBatch::METHOD_MOBILE_MONEY => ['Numero', 'Operateur', 'Montant', 'Devise', 'Beneficiaire', 'Reference'],
-            PaymentBatch::METHOD_BANK => ['Beneficiaire', 'Compte', 'Montant', 'Devise', 'Reference'],
-            default => ['Beneficiaire', 'Montant', 'Devise', 'Reference', 'Signature'],
-        };
-
-        $handle = fopen('php://temp', 'r+');
-        fwrite($handle, "\xEF\xBB\xBF");
-        fputcsv($handle, $headers, ';');
-        foreach ($batch->items()->orderBy('beneficiary_name')->get() as $item) {
-            $amount = number_format((float) $item->amount, 2, '.', '');
-            fputcsv($handle, match ($batch->method) {
-                PaymentBatch::METHOD_MOBILE_MONEY => [$item->account, $item->operator, $amount, $item->currency, $item->beneficiary_name, $item->reference],
-                PaymentBatch::METHOD_BANK => [$item->beneficiary_name, $item->account, $amount, $item->currency, $item->reference],
-                default => [$item->beneficiary_name, $amount, $item->currency, $item->reference, ''],
-            }, ';');
-        }
-        rewind($handle);
-        $content = (string) stream_get_contents($handle);
-        fclose($handle);
+        $company = Company::query()->findOrFail($batch->company_id);
+        $file = $this->formats->render($company, $batch, $format ?: PaymentFileFormats::defaultKey($company, $batch));
 
         if ($batch->status === PaymentBatch::STATUS_DRAFT) {
             $batch->update(['status' => PaymentBatch::STATUS_EXPORTED, 'exported_at' => now()]);
         }
 
-        return [
-            'filename' => sprintf('paiement-%s-%s%s-%s.csv', $batch->period, $batch->method, $batch->operator ? '-'.$batch->operator : '', strtolower($batch->currency)),
-            'mime' => 'text/csv; charset=UTF-8',
-            'content' => $content,
-        ];
+        return $file;
     }
 
     /** Confirme l'exécution du lot : toutes ses paies passent « payées ». */
