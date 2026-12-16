@@ -24,6 +24,7 @@ use App\Http\Controllers\Api\DocumentCategoryController;
 use App\Http\Controllers\Api\DocumentRequestController;
 use App\Http\Controllers\Api\DocumentTemplateController;
 use App\Http\Controllers\Api\EmployeeController;
+use App\Http\Controllers\Api\IntegrationController;
 use App\Http\Controllers\Api\EmployeeDocumentController;
 use App\Http\Controllers\Api\EmployeeOffboardingController;
 use App\Http\Controllers\Api\EmployeeOnboardingController;
@@ -503,6 +504,16 @@ Route::prefix('v1')->group(function () {
         });
 
         Route::middleware('permission:settings.manage')->group(function () {
+            // 3.3 — API ouverte : clés d'API et webhooks de la société.
+            Route::get('integrations', [IntegrationController::class, 'index']);
+            Route::post('integrations/api-keys', [IntegrationController::class, 'storeKey']);
+            Route::post('integrations/api-keys/{apiKey}/revoke', [IntegrationController::class, 'revokeKey']);
+            Route::post('integrations/webhooks', [IntegrationController::class, 'storeWebhook']);
+            Route::patch('integrations/webhooks/{webhook}', [IntegrationController::class, 'updateWebhook']);
+            Route::delete('integrations/webhooks/{webhook}', [IntegrationController::class, 'destroyWebhook']);
+            Route::post('integrations/webhooks/{webhook}/ping', [IntegrationController::class, 'ping']);
+            Route::get('integrations/webhooks/{webhook}/deliveries', [IntegrationController::class, 'deliveries']);
+
             Route::get('whatsapp-settings', [WhatsAppSettingsController::class, 'show']);
             Route::put('whatsapp-settings', [WhatsAppSettingsController::class, 'update']);
 

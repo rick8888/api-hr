@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Application\Services;
 
+use App\Application\Services\Integration\WebhookDispatcher;
+use App\Http\Controllers\PublicApi\PublicApiController;
 use App\Application\DTO\Payroll\PayrollResult;
 use App\Domain\Company\Models\Company;
 use App\Domain\Employee\Models\Employee;
@@ -415,7 +417,12 @@ final class PayrollService
             'reason' => $meta['reason'] ?? null,
         ], 'payroll.status', $userId);
 
-        return $updated->load(['lines', 'employee', 'company', 'country']);
+        $updated = $updated->load(['lines', 'employee', 'company', 'country']);
+        if (in_array($status, [Payroll::STATUS_VALIDATED, Payroll::STATUS_PAID], true)) {
+            app(WebhookDispatcher::class)->dispatch((int) $updated->company_id, 'payroll.'.$status, PublicApiController::payrollPayload($updated));
+        }
+
+        return $updated;
     }
 
     public function delete(Payroll $payroll): bool

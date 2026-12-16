@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Application\Services;
 
+use App\Application\Services\Integration\WebhookDispatcher;
+use App\Http\Controllers\PublicApi\PublicApiController;
 use App\Application\DTO\Employee\EmployeeData;
 use App\Domain\Company\Models\Company;
 use App\Domain\Employee\Models\Employee;
@@ -158,6 +160,9 @@ final class EmployeeService
         if ($notifyWelcome && $employee !== null) {
             $this->templateMail->sendForEvent($employee, 'employee.welcome');
         }
+        if ($employee !== null) {
+            app(WebhookDispatcher::class)->dispatch($companyId, 'employee.created', PublicApiController::employeePayload($employee->loadMissing('site')));
+        }
 
         return $employee;
     }
@@ -246,6 +251,7 @@ final class EmployeeService
         if ($pinChanged && $updated->device_pin !== null) {
             $this->devicePins->applyPending($companyId);
         }
+        app(WebhookDispatcher::class)->dispatch((int) $updated->company_id, 'employee.updated', PublicApiController::employeePayload($updated->fresh('site') ?? $updated));
 
         return $updated;
     }

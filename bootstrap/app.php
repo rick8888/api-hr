@@ -13,6 +13,8 @@ return Application::configure(basePath: dirname(__DIR__))
         then: function () {
             // Pointeuses ZKTeco (ADMS) : chemins /iclock/* imposés par les appareils.
             \Illuminate\Support\Facades\Route::group([], base_path('routes/iclock.php'));
+            // API publique (3.3) : clés d'API des sociétés.
+            \Illuminate\Support\Facades\Route::group([], base_path('routes/public-api.php'));
         },
     )
     ->withCommands([
@@ -32,6 +34,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'permission' => \App\Http\Middleware\EnsurePermission::class,
             'company.active' => \App\Http\Middleware\EnsureCompanyIsActive::class,
             'idempotent' => \App\Http\Middleware\IdempotentRequest::class,
+            'api.key' => \App\Http\Middleware\AuthenticateApiKey::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions) {

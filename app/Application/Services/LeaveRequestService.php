@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Application\Services;
 
+use App\Application\Services\Integration\WebhookDispatcher;
 use App\Application\DTO\Leave\LeaveRequestData;
 use App\Domain\Employee\Models\Employee;
 use App\Domain\Leave\Models\LeaveRequest;
@@ -204,6 +205,17 @@ final class LeaveRequestService
             $updated = $this->repository->update($leaveRequest, $payload);
 
             $this->audit->log('leave_request.status_updated', $updated, ['status' => $status]);
+            if ($status === 'approved') {
+                $updated->loadMissing('employee:id,matricule');
+                app(WebhookDispatcher::class)->dispatch((int) $updated->company_id, 'leave_request.approved', [
+                    'id' => $updated->id,
+                    'matricule' => $updated->employee?->matricule,
+                    'leave_type' => $updated->leave_type,
+                    'start_date' => (string) $updated->start_date,
+                    'end_date' => (string) $updated->end_date,
+                    'total_days' => (float) $updated->total_days,
+                ]);
+            }
 
             return $updated;
         });
