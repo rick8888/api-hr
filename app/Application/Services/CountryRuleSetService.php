@@ -24,6 +24,7 @@ final class CountryRuleSetService
     private const FILES = [
         CountryRuleSet::KIND_TERMINATION => 'data/termination-rules.json',
         CountryRuleSet::KIND_ACCOUNTING => 'data/accounting-plans.json',
+        CountryRuleSet::KIND_LEAVE => 'data/leave-rules.json',
     ];
 
     /** Clés d'un plan comptable (hors « countries », propre au fichier). */
@@ -110,9 +111,11 @@ final class CountryRuleSetService
         if ($exists) {
             throw new PayrollException("Une version commence déjà le {$from} : supprimez-la ou choisissez une autre date.");
         }
-        $payload = $kind === CountryRuleSet::KIND_TERMINATION
-            ? $this->termination((array) $data['payload'])
-            : $this->accounting((array) $data['payload']);
+        $payload = match ($kind) {
+            CountryRuleSet::KIND_TERMINATION => $this->termination((array) $data['payload']),
+            CountryRuleSet::KIND_LEAVE => $this->leave((array) $data['payload']),
+            default => $this->accounting((array) $data['payload']),
+        };
 
         return DB::transaction(function () use ($actor, $kind, $countryCode, $from, $payload, $data) {
             $version = CountryRuleSet::query()->create([
@@ -231,6 +234,57 @@ final class CountryRuleSetService
         return array_intersect_key($p, array_flip(self::ACCOUNTING_KEYS));
     }
 
+    /**
+     * @param  array<string, mixed>  $p
+     * @return array<string, mixed>
+     */
+    private function leave(array $p): array
+    {
+        $annual = (array) ($p['annual'] ?? []);
+        $number = function (string $key, float $min, float $max, string $label) use ($annual): float {
+            $value = $annual[$key] ?? null;
+            if (! is_numeric($value) || (float) $value < $min || (float) $value > $max) {
+                throw new PayrollException("{$label} : valeur entre {$min} et {$max}.");
+            }
+
+            return (float) $value;
+        };
+        $code = fn (mixed $value) => is_string($value) && preg_match('/^[A-Z0-9_]{2,40}$/', $value) === 1;
+        if (! $code($annual['code'] ?? null) || trim((string) ($annual['name'] ?? '')) === '') {
+            throw new PayrollException('Congé annuel : code (majuscules, chiffres, _) et libellé obligatoires.');
+        }
+        $others = [];
+        foreach ((array) ($p['other_types'] ?? []) as $type) {
+            if (! $code($type['code'] ?? null) || trim((string) ($type['name'] ?? '')) === '') {
+                throw new PayrollException('Chaque type de congé a un code (majuscules, chiffres, _) et un libellé.');
+            }
+            if ($type['code'] === $annual['code'] || isset($others[$type['code']])) {
+                throw new PayrollException("Code de congé en double : {$type['code']}.");
+            }
+            $others[$type['code']] = [
+                'code' => $type['code'],
+                'name' => trim((string) $type['name']),
+                'proof_required' => (bool) ($type['proof_required'] ?? false),
+            ];
+        }
+
+        return [
+            'description' => trim((string) ($p['description'] ?? '')),
+            'annual' => [
+                'code' => $annual['code'],
+                'name' => trim((string) $annual['name']),
+                'days_per_month' => $number('days_per_month', 0, 5, 'Jours par mois de service'),
+                'minor_days_per_month' => $number('minor_days_per_month', 0, 5, 'Jours par mois (jeunes travailleurs)'),
+                'minor_age' => (int) $number('minor_age', 0, 25, 'Âge des jeunes travailleurs'),
+                'seniority_every_years' => (int) $number('seniority_every_years', 0, 50, "Période d'ancienneté (années)"),
+                'seniority_extra_days' => $number('seniority_extra_days', 0, 10, "Jours ajoutés par période d'ancienneté"),
+                'allow_carry_forward' => (bool) ($annual['allow_carry_forward'] ?? true),
+                'allow_encashment' => (bool) ($annual['allow_encashment'] ?? true),
+            ],
+            'other_types' => array_values($others),
+        ];
+    }
+
     private function ensurePattern(string $pattern): void
     {
         if ($pattern === '' || @preg_match('/'.str_replace('/', '\/', $pattern).'/', '') === false) {
@@ -279,7 +333,7 @@ final class CountryRuleSetService
         }
         $file = self::$files[$kind];
 
-        if ($kind === CountryRuleSet::KIND_TERMINATION) {
+        if ($kind !== CountryRuleSet::KIND_ACCOUNTING) {
             $rules = $file[$countryCode] ?? null;
 
             return is_array($rules) ? [$countryCode, $rules] : null;

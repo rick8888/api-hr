@@ -15,7 +15,10 @@ class CountryRuleSet extends Model
 
     public const KIND_ACCOUNTING = 'accounting';
 
-    public const KINDS = [self::KIND_TERMINATION, self::KIND_ACCOUNTING];
+    /** Congés légaux : droit annuel, majorations, types de congés à créer. */
+    public const KIND_LEAVE = 'leave';
+
+    public const KINDS = [self::KIND_TERMINATION, self::KIND_ACCOUNTING, self::KIND_LEAVE];
 
     protected $fillable = [
         'country_code',

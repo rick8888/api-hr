@@ -1,0 +1,33 @@
+{
+    "CD": {
+        "description": "RDC — Code du travail (loi n° 015/2002) : congé annuel d'au moins un jour ouvrable par mois entier de service, un jour et demi pour les moins de 18 ans, augmenté d'un jour ouvrable par période entière de cinq ans d'ancienneté ; congé de maternité de 14 semaines. [À VALIDER par le cabinet]",
+        "annual": {
+            "code": "CONGE_ANNUEL",
+            "name": "Congé annuel",
+            "days_per_month": 1,
+            "minor_days_per_month": 1.5,
+            "minor_age": 18,
+            "seniority_every_years": 5,
+            "seniority_extra_days": 1,
+            "allow_carry_forward": true,
+            "allow_encashment": true
+        },
+        "other_types": [
+            {
+                "code": "CONGE_MATERNITE",
+                "name": "Congé de maternité (14 semaines)",
+                "proof_required": true
+            },
+            {
+                "code": "CONGE_CIRCONSTANCE",
+                "name": "Congé de circonstance (événements familiaux)",
+                "proof_required": true
+            },
+            {
+                "code": "CONGE_MALADIE",
+                "name": "Absence pour maladie",
+                "proof_required": true
+            }
+        ]
+    }
+}

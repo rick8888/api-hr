@@ -244,6 +244,39 @@ final class DrcPayrollPhaseOneTest extends TestCase
         $this->assertSame(2, \App\Domain\Audit\Models\AuditLog::query()->where('event', 'like', 'legal_tax.version_%')->count());
     }
 
+    public function test_editing_a_tax_used_by_validated_payslips_requires_a_correction_reason(): void
+    {
+        $employee = $this->employee([], baseSalary: 2_800_000, currency: 'CDF');
+        $tax = LegalTax::query()->where('country_id', $this->rdc->id)->where('code', 'CNSS_RDC')->firstOrFail();
+        $tax->update(['applies_if' => 'BASE > 0']);
+        $url = "/api/v1/legal-taxes/{$tax->id}";
+        $this->actingAs(User::query()->create(['name' => 'Plateforme', 'email' => 'plateforme@test.cd', 'password' => 'secret-password', 'role' => 'super_admin']), 'sanctum');
+
+        // Sans bulletin validé : modification libre, tracée ; une modification partielle garde la condition.
+        $this->putJson($url, ['employee_rate' => 0.06])->assertOk();
+        $this->assertSame('BASE > 0', $tax->fresh()->applies_if);
+
+        Payroll::query()->create([
+            'company_id' => $this->company->id, 'employee_id' => $employee->id, 'country_id' => $this->rdc->id,
+            'period' => '2026-10', 'period_start' => '2026-10-01', 'period_end' => '2026-10-31',
+            'gross' => 1, 'taxable' => 1, 'net' => 1, 'currency' => 'CDF', 'status' => Payroll::STATUS_PAID,
+        ]);
+        // Le libellé reste modifiable ; pas le taux, sauf correction motivée.
+        $this->putJson($url, ['name' => 'CNSS (renommée)'])->assertOk();
+        $this->putJson($url, ['employee_rate' => 0.07])->assertUnprocessable()->assertJsonValidationErrors('correction_reason');
+        $this->assertEqualsWithDelta(0.06, (float) $tax->fresh()->employee_rate, 0.00001);
+        $this->putJson($url, ['employee_rate' => 0.07, 'correction_reason' => 'Erreur de saisie du taux'])->assertOk();
+        $this->assertEqualsWithDelta(0.07, (float) $tax->fresh()->employee_rate, 0.00001);
+
+        // Avec une version dès octobre, la fiche ne sert plus qu'aux mois antérieurs, sans bulletin validé : modification libre.
+        $tax->versions()->create(['effective_from' => '2026-10-01', 'employer_rate' => 0.13, 'employee_rate' => 0.05]);
+        $this->putJson($url, ['employee_rate' => 0.08])->assertOk();
+
+        $audit = \App\Domain\Audit\Models\AuditLog::query()->where('event', 'legal_tax.calculation_corrected')->get();
+        $this->assertCount(3, $audit);
+        $this->assertSame('Erreur de saisie du taux', $audit[1]->payload['reason']);
+    }
+
     public function test_same_matricule_is_allowed_in_two_companies(): void
     {
         $other = Company::query()->create([

@@ -5,11 +5,13 @@ declare(strict_types=1);
 namespace App\Application\Services;
 
 use App\Application\DTO\Tax\LegalTaxData;
+use App\Domain\Payroll\Models\Payroll;
 use App\Domain\Tax\Models\LegalTax;
 use App\Domain\Tax\Repositories\LegalTaxRepositoryInterface;
 use App\Domain\Tax\Repositories\TaxBracketRepositoryInterface;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 final class LegalTaxService
 {
@@ -66,21 +68,98 @@ final class LegalTaxService
     public function updateFromValidated(LegalTax $tax, array $validated): LegalTax
     {
         $tax = $this->repository->find($tax->id) ?? $tax;
+        $reason = trim((string) ($validated['correction_reason'] ?? ''));
+        unset($validated['correction_reason']);
+        $before = $this->modelToArray($tax) + ['brackets' => $this->bracketsOf($tax)];
         $payload = array_merge($this->modelToArray($tax), $validated);
 
         if (! array_key_exists('brackets', $validated)) {
-            $payload['brackets'] = $tax->brackets
-                ->map(fn ($b) => [
-                    'min_amount' => $b->min_amount,
-                    'max_amount' => $b->max_amount,
-                    'rate' => $b->rate,
-                    'fixed_deduction' => $b->fixed_deduction,
-                    'sequence' => $b->sequence,
-                ])
-                ->all();
+            $payload['brackets'] = $before['brackets'];
         }
 
-        return $this->update($tax, LegalTaxData::fromArray($payload));
+        $changed = $this->changedCalculationFields($before, $payload);
+        if ($changed !== []) {
+            $locked = $this->lockedPayrollsUsingBaseValues($tax);
+            if ($locked > 0 && $reason === '') {
+                throw ValidationException::withMessages([
+                    'correction_reason' => "Ces paramètres ont servi à {$locked} bulletin(s) validé(s) ou payé(s) : "
+                        .'pour un changement de loi, créez une nouvelle version datée (bouton « Versions »). '
+                        .'S\'il s\'agit de corriger une erreur de saisie, indiquez le motif de la correction.',
+                ]);
+            }
+        }
+
+        $updated = $this->update($tax, LegalTaxData::fromArray($payload));
+
+        if ($changed !== []) {
+            $this->audit->log('legal_tax.calculation_corrected', $updated, [
+                'code' => $updated->code,
+                'reason' => $reason !== '' ? $reason : null,
+                'before' => array_intersect_key($before, array_flip($changed)),
+                'after' => array_intersect_key($payload, array_flip($changed)),
+            ]);
+        }
+
+        return $updated;
+    }
+
+    /** Champs qui changent le montant calculé d'un bulletin. */
+    private const CALCULATION_FIELDS = ['type', 'base_target', 'employer_rate', 'employee_rate', 'ceiling', 'floor', 'formula', 'employer_formula', 'applies_if', 'brackets'];
+
+    /**
+     * @param  array<string, mixed>  $before
+     * @param  array<string, mixed>  $after
+     * @return list<string>
+     */
+    private function changedCalculationFields(array $before, array $after): array
+    {
+        $norm = function (mixed $value): mixed {
+            if (is_array($value)) {
+                return array_map(fn ($row) => array_map(fn ($v) => is_numeric($v) ? round((float) $v, 6) : $v, array_intersect_key((array) $row, array_flip(['min_amount', 'max_amount', 'rate', 'fixed_deduction']))), array_values($value));
+            }
+            if (is_numeric($value)) {
+                return round((float) $value, 6);
+            }
+
+            return $value === '' ? null : $value;
+        };
+
+        return array_values(array_filter(
+            self::CALCULATION_FIELDS,
+            fn (string $field) => array_key_exists($field, $after) && $norm($before[$field] ?? null) !== $norm($after[$field]),
+        ));
+    }
+
+    /**
+     * Bulletins validés ou payés calculés avec les valeurs de la fiche, c'est-à-dire
+     * antérieurs à la première version datée (toutes périodes s'il n'y en a pas).
+     */
+    private function lockedPayrollsUsingBaseValues(LegalTax $tax): int
+    {
+        $firstVersion = $tax->versions()->min('effective_from');
+
+        return Payroll::query()
+            ->withoutGlobalScopes()
+            ->whereNull('deleted_at')
+            ->where('country_id', $tax->country_id)
+            ->whereIn('status', [Payroll::STATUS_VALIDATED, Payroll::STATUS_PAID])
+            ->when($firstVersion, fn ($q) => $q->whereDate('period_end', '<', (string) $firstVersion))
+            ->count();
+    }
+
+    /** @return list<array<string, mixed>> */
+    private function bracketsOf(LegalTax $tax): array
+    {
+        return $tax->brackets
+            ->map(fn ($b) => [
+                'min_amount' => $b->min_amount,
+                'max_amount' => $b->max_amount,
+                'rate' => $b->rate,
+                'fixed_deduction' => $b->fixed_deduction,
+                'sequence' => $b->sequence,
+            ])
+            ->values()
+            ->all();
     }
 
     public function delete(LegalTax $tax): bool
@@ -109,6 +188,8 @@ final class LegalTaxService
             'ceiling' => $tax->ceiling,
             'floor' => $tax->floor,
             'formula' => $tax->formula,
+            'employer_formula' => $tax->employer_formula,
+            'applies_if' => $tax->applies_if,
             'reduces_taxable' => $tax->reduces_taxable,
             'is_active' => $tax->is_active,
             'sequence' => $tax->sequence,

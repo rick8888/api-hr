@@ -49,6 +49,8 @@ class UpdateLegalTaxRequest extends FormRequest
             'applies_if' => ['nullable', 'string', 'max:1000', new \App\Http\Rules\ValidPayrollFormula()],
             'reduces_taxable' => ['nullable', 'boolean'],
             'is_active' => ['nullable', 'boolean'],
+            // Obligatoire pour corriger les paramètres de calcul déjà utilisés par des bulletins validés (3.2).
+            'correction_reason' => ['nullable', 'string', 'min:10', 'max:500'],
             'sequence' => ['nullable', 'integer', 'min:0'],
             'effective_from' => ['nullable', 'date'],
             'effective_to' => ['nullable', 'date', 'after_or_equal:effective_from'],

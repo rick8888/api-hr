@@ -53,6 +53,7 @@ use App\Http\Controllers\Api\JobOpeningController;
 use App\Http\Controllers\Api\LeaveBalanceController;
 use App\Http\Controllers\Api\LeaveRequestController;
 use App\Http\Controllers\Api\LeaveTypeController;
+use App\Http\Controllers\Api\LegalLeaveController;
 use App\Http\Controllers\Api\LegalTaxController;
 use App\Http\Controllers\Api\LegalTaxVersionController;
 use App\Http\Controllers\Api\LoanController;
@@ -426,6 +427,9 @@ Route::prefix('v1')->group(function () {
                 ->except(['index', 'show']);
             Route::patch('leave-types/{leave_type}/status', [LeaveTypeController::class, 'toggleStatus']);
             Route::put('leave-balances/{employeeCode}/initial', [LeaveBalanceController::class, 'setInitial']);
+            // Congés légaux du pays (3.2) : aperçu puis relèvement des soldes au minimum légal.
+            Route::get('legal-leave/entitlements', [LegalLeaveController::class, 'preview']);
+            Route::post('legal-leave/entitlements', [LegalLeaveController::class, 'apply']);
         });
 
         Route::middleware('permission:organization.manage|employees.manage|self_service.access')->group(function () {
@@ -604,11 +608,11 @@ Route::prefix('v1')->group(function () {
             Route::delete('legal-taxes/{legal_tax}/versions/{version}', [LegalTaxVersionController::class, 'destroy']);
             // Règles pays datées : rupture (termination) et plan comptable (accounting).
             Route::get('country-rules/{country}/{kind}', [CountryRuleSetController::class, 'index'])
-                ->where(['country' => '[A-Za-z]{2}', 'kind' => 'termination|accounting']);
+                ->where(['country' => '[A-Za-z]{2}', 'kind' => 'termination|accounting|leave']);
             Route::post('country-rules/{country}/{kind}', [CountryRuleSetController::class, 'store'])
-                ->where(['country' => '[A-Za-z]{2}', 'kind' => 'termination|accounting']);
+                ->where(['country' => '[A-Za-z]{2}', 'kind' => 'termination|accounting|leave']);
             Route::delete('country-rules/{country}/{kind}/{version}', [CountryRuleSetController::class, 'destroy'])
-                ->where(['country' => '[A-Za-z]{2}', 'kind' => 'termination|accounting']);
+                ->where(['country' => '[A-Za-z]{2}', 'kind' => 'termination|accounting|leave']);
         });
 
         Route::get('entity-statuses', [EntityStatusController::class, 'index']);
