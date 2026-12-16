@@ -268,6 +268,8 @@ final class PayrollClosureAndRetroTest extends TestCase
         $this->assertSame(2, $result['applied']);
         $this->assertSame(['KA-003'], array_column($result['skipped'], 'matricule'));
         $this->assertSame(2, PayrollModifier::query()->where('code', 'RAPPEL_202609')->count());
+        // Le département est figé sur le bulletin au calcul (tableau de bord RH).
+        $this->assertSame('Ventes', Payroll::query()->withoutGlobalScopes()->where('employee_id', $colleague->id)->value('department'));
 
         // Deuxième envoi : rien n'est versé deux fois.
         $this->postJson("{$url}/bulk", $payload + ['employee_ids' => $ids])->assertOk()->assertJsonPath('data.applied', 0);

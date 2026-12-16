@@ -86,6 +86,11 @@ class StoreEmployeeRequest extends FormRequest
             'date_of_birth' => ['nullable', 'date'],
             'job_title' => ['nullable', 'string', 'max:160'],
             'department' => ['nullable', 'string', 'max:160'],
+            'site_id' => [
+                'nullable',
+                'integer',
+                Rule::exists('sites', 'id')->where(fn ($q) => $q->where('company_id', $this->user()?->company_id ?? $this->input('company_id'))),
+            ],
             'contract_type' => ['nullable', 'string', 'max:40'],
             'base_salary' => ['nullable', 'numeric', 'min:0'],
             'currency' => ['nullable', 'string', 'size:3'],

@@ -31,6 +31,8 @@ class Payroll extends Model
         'company_id',
         'employee_id',
         'country_id',
+        'site_id',
+        'department',
         'period',
         'period_start',
         'period_end',

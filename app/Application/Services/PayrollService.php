@@ -79,6 +79,9 @@ final class PayrollService
                 'employee_id' => $employee->id,
                 'country_id' => $employee->country_id
                     ?? $employee->company?->country_id,
+                // Affectation figée pour les tableaux de bord (coût par site / département).
+                'site_id' => $employee->site_id,
+                'department' => $employee->department,
                 'period' => $period,
                 'period_start' => $start->toDateString(),
                 'period_end' => $end->toDateString(),

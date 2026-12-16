@@ -45,6 +45,7 @@ use App\Http\Controllers\Api\EquipmentRequestController;
 use App\Http\Controllers\Api\ExpenseController;
 use App\Http\Controllers\Api\ExpenseTypeController;
 use App\Http\Controllers\Api\HolidayController;
+use App\Http\Controllers\Api\HrAnalyticsController;
 use App\Http\Controllers\Api\InvoiceController;
 use App\Http\Controllers\Api\InvoicePaymentController;
 use App\Http\Controllers\Api\JobOpeningController;
@@ -604,6 +605,10 @@ Route::prefix('v1')->group(function () {
             'compliance-obligations',
             [ComplianceObligationController::class, 'index']
         );
+
+        // Tableau de bord RH (3.1) ; la partie paie exige en plus payroll.view ou payroll.manage.
+        Route::middleware('permission:reports.view|payroll.view|payroll.manage')
+            ->get('hr-analytics', [HrAnalyticsController::class, 'show']);
 
         Route::middleware('permission:tenant.portal|platform.manage|reports.view')->group(function () {
             Route::get('compliance-declarations/report', [ComplianceDeclarationReportController::class, 'show']);

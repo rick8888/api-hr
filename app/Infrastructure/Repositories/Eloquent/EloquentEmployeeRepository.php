@@ -50,6 +50,7 @@ final class EloquentEmployeeRepository implements EmployeeRepositoryInterface
                 'company:id,country_id,currency',
                 'company.country:id,currency',
                 'country:id,currency',
+                'site:id,name',
             ])
             ->when($employeeIds !== [], fn ($q) => $q->whereIn('id', $employeeIds))
             ->tap(fn ($q) => $this->excludeTenantProfiles($q, $companyId))

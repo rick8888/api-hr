@@ -105,6 +105,7 @@ final class EmployeeService
         }
 
         $devicePin = $validated['device_pin'] ?? null;
+        $siteId = $validated['site_id'] ?? null;
         $notifyWelcome = (bool) ($validated['notify_by_email'] ?? $validated['send_welcome_email'] ?? false);
 
         unset(
@@ -115,6 +116,7 @@ final class EmployeeService
             $validated['notify_by_email'],
             $validated['send_welcome_email'],
             $validated['device_pin'],
+            $validated['site_id'],
         );
 
         if ($role) {
@@ -123,7 +125,7 @@ final class EmployeeService
             $validated['metadata'] = $metadata;
         }
 
-        $employee = DB::transaction(function () use ($validated, $createUser, $role, $password, $useDefaultPassword, $companyId, $devicePin) {
+        $employee = DB::transaction(function () use ($validated, $createUser, $role, $password, $useDefaultPassword, $companyId, $devicePin, $siteId) {
             $metadata = is_array($validated['metadata'] ?? null) ? $validated['metadata'] : null;
             if (
                 (bool) ($validated['is_active'] ?? true)
@@ -138,6 +140,9 @@ final class EmployeeService
 
             $employee = $this->create(EmployeeData::fromArray($validated));
             $this->devicePins->assign($employee, $devicePin);
+            if ($siteId !== null) {
+                $employee->forceFill(['site_id' => (int) $siteId])->save();
+            }
 
             if ($createUser && $role && ! in_array($role, ['super_admin', 'tenant'], true)) {
                 $this->createLoginUser($employee, $companyId, $role, $password, $useDefaultPassword);
@@ -189,12 +194,15 @@ final class EmployeeService
         $hasDevicePin = array_key_exists('device_pin', $validated);
         $devicePin = $validated['device_pin'] ?? null;
         unset($validated['device_pin']);
+        $hasSite = array_key_exists('site_id', $validated);
+        $siteId = isset($validated['site_id']) ? (int) $validated['site_id'] : null;
+        unset($validated['site_id']);
 
         $current = array_merge($before, $validated);
         $current['company_id'] = $companyId;
         $pinChanged = false;
 
-        $updated = DB::transaction(function () use ($employee, $before, $current, $hasDevicePin, $devicePin, &$pinChanged): Employee {
+        $updated = DB::transaction(function () use ($employee, $before, $current, $hasDevicePin, $devicePin, $hasSite, $siteId, &$pinChanged): Employee {
             $wasCounted = (bool) ($before['is_active'] ?? false)
                 && $this->planQuotas->countsTowardEmployeeQuota(
                     (int) $employee->company_id,
@@ -220,6 +228,12 @@ final class EmployeeService
 
             if (($before['is_active'] ?? false) && ! ($current['is_active'] ?? true)) {
                 $this->revokeLinkedUserAccess($updated);
+            }
+
+            if ($hasSite && $updated->site_id !== $siteId) {
+                $previousSite = $updated->site_id;
+                $updated->forceFill(['site_id' => $siteId])->save();
+                $this->audit->log('employee.site_changed', $updated, ['site_id' => $siteId, 'previous' => $previousSite]);
             }
 
             if ($hasDevicePin) {

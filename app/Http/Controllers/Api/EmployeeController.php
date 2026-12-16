@@ -63,7 +63,7 @@ class EmployeeController extends Controller
     public function show(Request $request, Employee $employee): EmployeeResource
     {
         return new EmployeeResource(
-            $this->service->findForActor($request->user(), $employee)
+            $this->service->findForActor($request->user(), $employee)->loadMissing('site:id,name')
         );
     }
 

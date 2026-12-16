@@ -33,6 +33,8 @@ class EmployeeResource extends JsonResource
             'account_role' => $metadata['role'] ?? null,
             'role' => $metadata['role'] ?? null,
             'department' => $this->department,
+            'site_id' => $this->site_id,
+            'site_name' => $this->relationLoaded('site') ? $this->site?->name : null,
             'team' => $metadata['team'] ?? null,
             'designation' => $metadata['designation'] ?? $this->job_title,
             'shift' => $metadata['shift'] ?? null,

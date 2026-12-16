@@ -8,6 +8,7 @@ use App\Domain\Shared\Concerns\BelongsToCompany;
 use App\Domain\Company\Models\Company;
 use App\Domain\Company\Models\Country;
 use App\Domain\Equipment\Models\EquipmentAssignment;
+use App\Domain\Organization\Models\Site;
 use App\Domain\Payroll\Models\EmployeeSalaryStructure;
 use App\Domain\Payroll\Models\Payroll;
 use App\Domain\Payroll\Models\PayrollModifier;
@@ -55,6 +56,7 @@ class Employee extends Model
         'tax_number',
         'job_title',
         'department',
+        'site_id',
         'contract_type',
         'payment_method',
         'bank_account',
@@ -88,6 +90,12 @@ class Employee extends Model
     public function country(): BelongsTo
     {
         return $this->belongsTo(Country::class);
+    }
+
+    /** Site d'affectation (3.1). */
+    public function site(): BelongsTo
+    {
+        return $this->belongsTo(Site::class);
     }
 
     public function dependents(): HasMany

@@ -31,11 +31,15 @@ Ordre de réalisation proposé (valeur client d'abord) :
 
 ## 3. Phase 3 (6 à 12 mois) : « Plateforme Afrique »
 
-- Packs pays gérés en interface (cotisations, barèmes, règles de rupture, congés).
-- i18n anglais et portugais (Angola, Mozambique).
-- Zones CEMAC et UEMOA (Cameroun, Gabon, Congo, Sénégal, Côte d'Ivoire…).
-- API ouverte et connecteurs bancaires.
-- Tableaux de bord RH : turnover, masse salariale, coût par site.
+Ordre retenu le 16/12/2026 : **la RDC d'abord** (premier marché). Les chantiers utiles aux clients RDC passent avant l'ouverture d'autres pays.
+
+| # | Chantier | Détail | Statut |
+|---|---|---|---|
+| 3.1 | **Tableaux de bord RH** | **Fait (v1)**. Écran Tableau de bord RH (`/reports/hr`, remplace la maquette « Reports ») : effectif en fin de mois, entrées, sorties, turnover sur la période et rapporté à 12 mois, répartition par site, département et type de contrat ; masse salariale (bulletins validés / payés) : brut, charges patronales, coût employeur, net, coût mensuel moyen, coût par site et par département, en CDF ou USD (taux de la société, sinon taux officiel, au dernier jour du mois ; mois sans taux signalé). Paie visible seulement avec la permission paie. **Site d'affectation** du salarié (création, fiche, modification) ; site et département figés sur chaque bulletin au calcul. API `GET hr-analytics`. **Reste** : `php artisan migrate` (migration `2026_12_17_100000`) ; affecter les salariés à leur site (bulletins déjà calculés : site vide, département repris de la fiche) ; colonne site dans l'import / export CSV des employés ; absentéisme et heures supplémentaires par site ; export PDF / Excel. | ✅ Livré (v1) |
+| 3.2 | Pack RDC administrable | Les cotisations et barèmes (IPR, CNSS, INPP, ONEM, IERE) sont déjà modifiables par le super-admin (écran Cotisations). À faire : versions datées (nouveau barème à partir d'une date sans écraser l'historique), règles de rupture et plan comptable en base (aujourd'hui fichiers JSON), journal des modifications, pour que les corrections du cabinet `[À VALIDER]` se fassent sans développement. | À faire |
+| 3.3 | Connecteurs de paiement RDC et API ouverte | Fichiers de virement des banques RDC (Rawbank, Equity BCDC, TMB…) et Mobile Money (M-Pesa, Airtel Money, Orange Money) : **modèles de fichiers à obtenir auprès des banques**. API ouverte : jetons d'accès par société, webhooks (bulletin validé, salarié créé), documentation. | À faire |
+| 3.4 | Anglais complet | Utile en RDC (ONG, groupes miniers anglophones) : écrans et PDF (bulletin, attestations) en anglais. | À faire |
+| 3.5 | Autres pays | Portugais (Angola, Mozambique), zones CEMAC et UEMOA : après la RDC. | Plus tard |
 
 ## 4. Points de vigilance connus
 
