@@ -122,6 +122,39 @@ final class PayrollAccountingExportTest extends TestCase
         $this->assertTrue($export['totals']['balanced']);
     }
 
+    public function test_accounts_are_customised_from_the_api(): void
+    {
+        $this->company->update(['settings' => ['payroll' => ['lop_deduction_enabled' => false]]]);
+        $url = '/api/v1/payroll/accounting-settings?company_id='.$this->company->id;
+        $this->actingAs($this->admin, 'sanctum');
+
+        $shown = $this->getJson($url)->assertOk()->assertJsonPath('data.default_journal', 'SAL')->json('data');
+        $this->assertContains('PRIME_TRANSPORT', array_column($shown['available_codes'], 'code'));
+
+        $this->putJson($url, ['accounts' => ['inconnu' => '4000'], 'codes' => []])->assertUnprocessable();
+        $this->putJson($url, ['accounts' => ['personnel_payable' => '42-20'], 'codes' => []])
+            ->assertUnprocessable()->assertJsonValidationErrors('accounts.personnel_payable');
+
+        $this->putJson($url, [
+            'journal' => 'PAIE',
+            'accounts' => ['personnel_payable' => '42200000', 'salary_national' => '6611', 'withholding_tax' => null],
+            'codes' => [['code' => 'prime_transport', 'account' => '66380000']],
+        ])->assertOk()->assertJsonPath('data.codes.0.code', 'PRIME_TRANSPORT');
+
+        // Seuls les écarts avec le plan sont gardés ; les autres réglages sont conservés.
+        $settings = $this->company->fresh()->settings;
+        $this->assertSame(['personnel_payable' => '42200000'], $settings['accounting']['accounts']);
+        $this->assertFalse($settings['payroll']['lop_deduction_enabled']);
+
+        $export = app(PayrollAccountingExportService::class)->build($this->company->fresh('country'), '2026-11');
+        $this->assertSame('PAIE-202611', $export['piece']);
+        $this->assertEqualsWithDelta(1_000_000.0, $this->credit($export, '42200000', 'LM-001'), 0.001);
+        $this->assertStringStartsWith('Personnel, rémunérations dues', collect($export['entries'])->firstWhere('account', '42200000')['label']);
+
+        $this->putJson($url, ['journal' => null, 'accounts' => [], 'codes' => []])->assertOk();
+        $this->assertSame([], $this->company->fresh()->settings['accounting']);
+    }
+
     public function test_csv_download_and_api_preview(): void
     {
         $this->actingAs($this->admin, 'sanctum')

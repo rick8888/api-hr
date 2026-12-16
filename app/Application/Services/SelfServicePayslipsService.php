@@ -25,6 +25,7 @@ final class SelfServicePayslipsService
     public function __construct(
         private readonly EmployeeProfileLinker $employeeProfiles,
         private readonly PayslipPdfService $payslipPdf,
+        private readonly PayrollAnnualSummaryService $annualSummary,
     ) {}
 
     /**
@@ -69,6 +70,17 @@ final class SelfServicePayslipsService
         $payroll = $this->findOwnedPayroll($actor, $employee, $payrollId);
 
         return $this->payslipPdf->download($payroll);
+    }
+
+    /** @return list<array{year: int, months: int, provisional: bool}> */
+    public function annualCertificatesForActor(User $actor): array
+    {
+        return $this->annualSummary->certificateYears($this->requireEmployee($actor));
+    }
+
+    public function downloadAnnualCertificateForActor(User $actor, int $year): Response
+    {
+        return $this->annualSummary->certificatePdf($this->requireEmployee($actor), $year);
     }
 
     private function requireEmployee(User $actor): Employee

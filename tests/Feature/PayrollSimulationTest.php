@@ -166,6 +166,37 @@ final class PayrollSimulationTest extends TestCase
             ->assertUnprocessable()->assertJsonPath('message', "Rubrique #{$foreign->id} inconnue pour cette société.");
     }
 
+    public function test_pdf_for_a_candidate_hides_the_employer_cost_unless_requested(): void
+    {
+        $input = [
+            'company_id' => $this->company->id,
+            'mode' => 'net_to_gross',
+            'amount' => 1000,
+            'currency' => 'USD',
+            'period' => '2026-11',
+            'dependents' => 2,
+            'candidate_name' => 'Aïcha Mbuyi',
+            'job_title' => 'Comptable',
+        ];
+        $response = $this->actingAs($this->actor, 'sanctum')
+            ->postJson('/api/v1/payroll/simulator/pdf', $input)
+            ->assertOk()
+            ->assertHeader('content-type', 'application/pdf');
+        $this->assertStringContainsString('simulation-salaire-aicha-mbuyi-2026-11.pdf', (string) $response->headers->get('content-disposition'));
+
+        $document = $this->service()->documentForActor($this->actor, $this->company->id, $input);
+        $html = view('payroll.simulation', ['s' => $document])->render();
+        $this->assertStringContainsString('Aïcha Mbuyi', $html);
+        $this->assertStringContainsString('1 000,00 USD', $html);
+        $this->assertStringContainsString('novembre 2026', $html);
+        $this->assertStringContainsString('sans valeur contractuelle', $html);
+        $this->assertStringNotContainsString('Coût total mensuel', $html);
+
+        $html = view('payroll.simulation', ['s' => ['show_employer_cost' => true] + $document])->render();
+        $this->assertStringContainsString('Coût total mensuel', $html);
+        $this->assertSame(0, Employee::query()->withoutGlobalScopes()->count());
+    }
+
     private function service(): PayrollSimulationService
     {
         return app(PayrollSimulationService::class);

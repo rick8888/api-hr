@@ -45,4 +45,19 @@ class PayrollSimulationController extends Controller
             return response()->json(['message' => $e->getMessage()], Response::HTTP_UNPROCESSABLE_ENTITY);
         }
     }
+
+    public function pdf(PayrollSimulationRequest $request): Response
+    {
+        $data = $request->validated();
+
+        try {
+            return $this->service->pdfForActor(
+                $request->user(),
+                isset($data['company_id']) ? (int) $data['company_id'] : null,
+                $data,
+            );
+        } catch (PayrollException $e) {
+            return response()->json(['message' => $e->getMessage()], Response::HTTP_UNPROCESSABLE_ENTITY);
+        }
+    }
 }

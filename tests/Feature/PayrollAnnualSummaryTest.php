@@ -4,13 +4,17 @@ declare(strict_types=1);
 
 namespace Tests\Feature;
 
+use App\Application\Services\EmployeeProfileLinker;
 use App\Application\Services\PayrollAnnualSummaryService;
+use App\Application\Services\SelfServicePayslipsService;
 use App\Domain\Company\Models\Company;
 use App\Domain\Company\Models\Country;
 use App\Domain\Employee\Models\Employee;
 use App\Domain\Payroll\Models\Payroll;
 use App\Domain\Payroll\Models\PayrollPeriodClosure;
+use App\Engines\Exceptions\PayrollException;
 use App\Models\User;
+use Carbon\Carbon;
 use Database\Seeders\CountrySeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -135,6 +139,44 @@ final class PayrollAnnualSummaryTest extends TestCase
 
         $this->expectException(\Symfony\Component\HttpKernel\Exception\NotFoundHttpException::class);
         app(PayrollAnnualSummaryService::class)->certificatePdfForActor($admin, $this->alice, 2026);
+    }
+
+    public function test_employee_downloads_only_their_own_certificates(): void
+    {
+        Carbon::setTestNow('2026-03-15');
+        $this->alice->update(['email' => 'alice@goma.test']);
+        $user = User::query()->create([
+            'name' => 'Alice Mbuyi',
+            'email' => 'alice@goma.test',
+            'password' => 'secret-password',
+            'role' => 'employee',
+            'company_id' => $this->company->id,
+        ]);
+        $this->assertSame((int) $this->alice->id, (int) app(EmployeeProfileLinker::class)->findForUser($user)?->id);
+
+        $service = app(SelfServicePayslipsService::class);
+        $this->assertSame([
+            ['year' => 2026, 'months' => 2, 'provisional' => true],
+            ['year' => 2025, 'months' => 1, 'provisional' => false],
+        ], $service->annualCertificatesForActor($user));
+
+        $response = $service->downloadAnnualCertificateForActor($user, 2025);
+        $this->assertStringContainsString('attestation-remunerations-GT-001-2025', (string) $response->headers->get('content-disposition'));
+
+        $annual = app(PayrollAnnualSummaryService::class);
+        $render = fn (int $year) => view('payroll.annual-certificate', ['c' => $annual->certificate($this->alice, $year)])->render();
+        $this->assertStringContainsString('arrêtée à la paie de février 2026', $render(2026));
+        $this->assertStringNotContainsString('provisoire', $render(2025));
+
+        $this->getJson('/api/v1/self-service/annual-certificates')->assertUnauthorized();
+        $this->expectException(PayrollException::class);
+        $service->downloadAnnualCertificateForActor($user, 2024);
+    }
+
+    protected function tearDown(): void
+    {
+        Carbon::setTestNow();
+        parent::tearDown();
     }
 
     /** @param array<string, mixed> $extra */

@@ -6,6 +6,7 @@ namespace Tests\Feature;
 
 use App\Application\Services\PayrollPeriodClosureService;
 use App\Application\Services\PayrollRetroAdjustmentService;
+use App\Application\Services\PayrollRetroBulkService;
 use App\Application\Services\PayrollService;
 use App\Domain\Company\Models\Company;
 use App\Domain\Company\Models\Country;
@@ -233,6 +234,59 @@ final class PayrollClosureAndRetroTest extends TestCase
             \Symfony\Component\HttpKernel\Exception\NotFoundHttpException::class,
         );
         $this->assertCount(0, $this->closures()->listForActor($otherAdmin, $this->company->id));
+    }
+
+    public function test_collective_recall_applies_to_everyone_and_reports_blocked_employees(): void
+    {
+        $colleague = $this->colleague('KA-002', 'Ventes');
+        $leaver = $this->colleague('KA-003', 'Production');
+        $unchanged = $this->colleague('KA-004', 'Production');
+        $this->colleague('KA-005', 'Ventes');   // sans bulletin : ignoré
+        foreach ([$this->employee, $colleague, $leaver, $unchanged] as $employee) {
+            $this->payrolls()->updateStatus($this->payrolls()->generate($employee->fresh(), '2026-09'), Payroll::STATUS_VALIDATED);
+        }
+        EmployeeSalaryStructure::query()->where('employee_id', '!=', $unchanged->id)->increment('base_salary', 100_000);
+        $leaver->update(['terminated_at' => '2026-09-30']);
+
+        $url = '/api/v1/payroll/retro-adjustments';
+        $payload = ['company_id' => $this->company->id, 'source_period' => '2026-09', 'target_period' => '2026-10'];
+        $this->actingAs($this->actor, 'sanctum');
+
+        $this->postJson("{$url}/bulk-preview", ['target_period' => '2026-09'] + $payload)->assertUnprocessable();
+        $this->postJson("{$url}/bulk-preview", ['department' => 'Ventes'] + $payload)->assertOk()->assertJsonCount(1, 'data.employees');
+
+        $preview = $this->postJson("{$url}/bulk-preview", $payload)->assertOk()->json('data');
+        $this->assertSame([4, 1], [$preview['examined'], $preview['unchanged']]);
+        $this->assertCount(3, $preview['employees']);
+        $this->assertEqualsWithDelta(200_000.0, $preview['totals']['delta_taxable'], 0.01);
+        $blocked = collect($preview['employees'])->firstWhere('matricule', 'KA-003');
+        $this->assertStringContainsString('décompte final', $blocked['blocked']);
+
+        $this->postJson("{$url}/bulk", $payload)->assertUnprocessable()->assertJsonValidationErrors('employee_ids');
+        $ids = [$this->employee->id, $colleague->id, $leaver->id];
+        $result = $this->postJson("{$url}/bulk", $payload + ['employee_ids' => $ids, 'reason' => 'Augmentation générale'])->assertOk()->json('data');
+        $this->assertSame(2, $result['applied']);
+        $this->assertSame(['KA-003'], array_column($result['skipped'], 'matricule'));
+        $this->assertSame(2, PayrollModifier::query()->where('code', 'RAPPEL_202609')->count());
+
+        // Deuxième envoi : rien n'est versé deux fois.
+        $this->postJson("{$url}/bulk", $payload + ['employee_ids' => $ids])->assertOk()->assertJsonPath('data.applied', 0);
+        $this->assertSame(2, PayrollRetroAdjustment::query()->withoutGlobalScopes()->count());
+
+        // Une autre société ne peut pas viser ces salariés.
+        $other = Company::query()->create(['country_id' => $this->company->country_id, 'name' => 'Autre SARL', 'currency' => 'CDF']);
+        $result = app(PayrollRetroBulkService::class)
+            ->applyForActor($this->actor, $other->id, '2026-09', '2026-11', $ids, null);
+        $this->assertSame(['applied' => 0, 'skipped' => []], $result);
+    }
+
+    private function colleague(string $matricule, string $department): Employee
+    {
+        $employee = $this->employee->replicate()->fill(['matricule' => $matricule, 'department' => $department, 'last_name' => $matricule]);
+        $employee->save();
+        $this->structure->replicate()->fill(['employee_id' => $employee->id])->save();
+
+        return $employee;
     }
 
     private function validatedPayroll(string $period): Payroll

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Api;
 
 use App\Application\Services\SelfServicePayslipsService;
+use App\Engines\Exceptions\PayrollException;
 use App\Http\Controllers\Controller;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -33,5 +34,22 @@ class SelfServicePayslipsController extends Controller
     public function downloadPdf(Request $request, int $payroll): Response
     {
         return $this->service->downloadPdfForActor($request->user(), $payroll);
+    }
+
+    /** Attestations annuelles de rémunérations du salarié connecté. */
+    public function annualCertificates(Request $request): JsonResponse
+    {
+        return response()->json([
+            'data' => $this->service->annualCertificatesForActor($request->user()),
+        ]);
+    }
+
+    public function downloadAnnualCertificate(Request $request, int $year): Response
+    {
+        try {
+            return $this->service->downloadAnnualCertificateForActor($request->user(), $year);
+        } catch (PayrollException $e) {
+            return response()->json(['message' => $e->getMessage()], Response::HTTP_UNPROCESSABLE_ENTITY);
+        }
     }
 }

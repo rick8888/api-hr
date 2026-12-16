@@ -32,6 +32,7 @@ use App\Http\Controllers\Api\ExchangeRateController;
 use App\Http\Controllers\Api\FinalSettlementController;
 use App\Http\Controllers\Api\PaymentBatchController;
 use App\Http\Controllers\Api\PayrollAccountingExportController;
+use App\Http\Controllers\Api\PayrollAccountingSettingsController;
 use App\Http\Controllers\Api\PayrollClosureController;
 use App\Http\Controllers\Api\PayrollSimulationController;
 use App\Http\Controllers\Api\PayrollAnnualSummaryController;
@@ -128,6 +129,9 @@ Route::prefix('v1')->group(function () {
             Route::patch('self-service/notes/{note}', [SelfServiceNoteController::class, 'update']);
             Route::delete('self-service/notes/{note}', [SelfServiceNoteController::class, 'destroy']);
 
+            Route::get('self-service/annual-certificates', [SelfServicePayslipsController::class, 'annualCertificates']);
+            Route::get('self-service/annual-certificates/{year}/pdf', [SelfServicePayslipsController::class, 'downloadAnnualCertificate'])
+                ->whereNumber('year');
             Route::get('self-service/payslips', [SelfServicePayslipsController::class, 'index']);
             Route::get('self-service/payslips/{payroll}/pdf', [SelfServicePayslipsController::class, 'downloadPdf']);
             Route::get('self-service/payslips/{payroll}', [SelfServicePayslipsController::class, 'show']);
@@ -223,12 +227,16 @@ Route::prefix('v1')->group(function () {
             Route::post('payment-batches/{paymentBatch}/cancel', [PaymentBatchController::class, 'cancel']);
             Route::get('payroll/accounting-export', [PayrollAccountingExportController::class, 'show']);
             Route::get('payroll/accounting-export/csv', [PayrollAccountingExportController::class, 'csv']);
+            Route::get('payroll/accounting-settings', [PayrollAccountingSettingsController::class, 'show']);
+            Route::put('payroll/accounting-settings', [PayrollAccountingSettingsController::class, 'update']);
             Route::get('payroll/period-closures', [PayrollClosureController::class, 'index']);
             Route::get('payroll/period-closures/status', [PayrollClosureController::class, 'status']);
             Route::post('payroll/period-closures', [PayrollClosureController::class, 'close']);
             Route::post('payroll/period-closures/{payrollPeriodClosure}/reopen', [PayrollClosureController::class, 'reopen']);
             Route::get('payroll/retro-adjustments', [PayrollClosureController::class, 'retroIndex']);
             Route::post('payroll/retro-adjustments/preview', [PayrollClosureController::class, 'retroPreview']);
+            Route::post('payroll/retro-adjustments/bulk-preview', [PayrollClosureController::class, 'retroBulkPreview']);
+            Route::post('payroll/retro-adjustments/bulk', [PayrollClosureController::class, 'retroBulkStore']);
             Route::post('payroll/retro-adjustments', [PayrollClosureController::class, 'retroStore']);
             Route::post('payroll/retro-adjustments/{payrollRetroAdjustment}/cancel', [PayrollClosureController::class, 'retroCancel']);
         });
@@ -318,6 +326,7 @@ Route::prefix('v1')->group(function () {
             Route::get('payroll-settings', [PayrollSettingsController::class, 'show']);
             Route::get('payroll/simulator/components', [PayrollSimulationController::class, 'components']);
             Route::post('payroll/simulator', [PayrollSimulationController::class, 'simulate']);
+            Route::post('payroll/simulator/pdf', [PayrollSimulationController::class, 'pdf']);
             Route::get('payroll/annual-summary', [PayrollAnnualSummaryController::class, 'show']);
             Route::get('payroll/annual-summary/csv', [PayrollAnnualSummaryController::class, 'csv']);
             Route::get('payroll/annual-summary/employees/{employee}/certificate', [PayrollAnnualSummaryController::class, 'certificate']);

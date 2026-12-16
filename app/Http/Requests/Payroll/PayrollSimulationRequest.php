@@ -27,6 +27,10 @@ final class PayrollSimulationRequest extends FormRequest
             'dependents' => ['nullable', 'integer', 'min:0', 'max:20'],
             'is_expatriate' => ['nullable', 'boolean'],
             'seniority_years' => ['nullable', 'numeric', 'min:0', 'max:60'],
+            // Document PDF uniquement.
+            'candidate_name' => ['nullable', 'string', 'max:160'],
+            'job_title' => ['nullable', 'string', 'max:160'],
+            'show_employer_cost' => ['nullable', 'boolean'],
             'components' => ['nullable', 'array', 'max:50'],
             'components.*.id' => ['required', 'integer'],
             'components.*.amount' => ['nullable', 'numeric', 'min:0'],

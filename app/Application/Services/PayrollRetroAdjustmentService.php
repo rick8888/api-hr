@@ -35,7 +35,7 @@ use Illuminate\Support\Facades\DB;
  */
 final class PayrollRetroAdjustmentService
 {
-    private const RULE_NOTE = '[À VALIDER] Rappel imposé et cotisé dans le mois de versement, sans reliquidation de l\'IPR du mois d\'origine.';
+    public const RULE_NOTE = '[À VALIDER] Rappel imposé et cotisé dans le mois de versement, sans reliquidation de l\'IPR du mois d\'origine.';
 
     public function __construct(
         private readonly TenantCompanyScope $scope,
@@ -73,19 +73,12 @@ final class PayrollRetroAdjustmentService
     {
         $this->scope->ensureOwnsCompany($actor, $employee->company_id);
 
-        if ($targetPeriod <= $sourcePeriod) {
-            throw new PayrollException('La période de versement doit être postérieure à la période recalculée.');
+        $this->ensureTargetPeriod((int) $employee->company_id, $sourcePeriod, $targetPeriod);
+        $locked = $this->lockedTargetReason($employee, $targetPeriod);
+        if ($locked !== null) {
+            throw new PayrollException($locked);
         }
-        $this->payrolls->ensurePeriodOpen((int) $employee->company_id, $targetPeriod);
-
-        $targetPayroll = Payroll::query()
-            ->withoutGlobalScopes()
-            ->where('employee_id', $employee->id)
-            ->where('period', $targetPeriod)
-            ->first();
-        if ($targetPayroll !== null && $targetPayroll->isLocked()) {
-            throw new PayrollException("Le bulletin {$targetPeriod} de ce salarié est déjà {$targetPayroll->status} : choisissez une période suivante.");
-        }
+        $targetPayroll = $this->payrollOf($employee, $targetPeriod);
 
         $result = $this->compute($employee, $sourcePeriod);
         if ($result['delta_taxable'] == 0.0 && $result['delta_non_taxable'] == 0.0) {
@@ -159,6 +152,34 @@ final class PayrollRetroAdjustmentService
 
             return $adjustment->load('employee:id,matricule,first_name,last_name');
         });
+    }
+
+    /** La période de versement est postérieure à la période recalculée, et ouverte. */
+    public function ensureTargetPeriod(int $companyId, string $sourcePeriod, string $targetPeriod): void
+    {
+        if ($targetPeriod <= $sourcePeriod) {
+            throw new PayrollException('La période de versement doit être postérieure à la période recalculée.');
+        }
+        $this->payrolls->ensurePeriodOpen($companyId, $targetPeriod);
+    }
+
+    /** Motif si le bulletin de versement du salarié est déjà validé ou payé. */
+    public function lockedTargetReason(Employee $employee, string $targetPeriod): ?string
+    {
+        $payroll = $this->payrollOf($employee, $targetPeriod);
+
+        return $payroll !== null && $payroll->isLocked()
+            ? "Le bulletin {$targetPeriod} de ce salarié est déjà {$payroll->status} : choisissez une période suivante."
+            : null;
+    }
+
+    private function payrollOf(Employee $employee, string $period): ?Payroll
+    {
+        return Payroll::query()
+            ->withoutGlobalScopes()
+            ->where('employee_id', $employee->id)
+            ->where('period', $period)
+            ->first();
     }
 
     public function cancelForActor(User $actor, PayrollRetroAdjustment $adjustment): PayrollRetroAdjustment

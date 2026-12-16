@@ -12,8 +12,11 @@ use App\Domain\Payroll\Models\SalaryComponent;
 use App\Engines\Exceptions\PayrollException;
 use App\Engines\PayrollEngine;
 use App\Models\User;
+use Barryvdh\DomPDF\Facade\Pdf;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+use Symfony\Component\HttpFoundation\Response;
 
 /**
  * Simulateur brut ↔ net sur hypothèse (embauche, négociation salariale).
@@ -127,6 +130,50 @@ final class PayrollSimulationService
                 'Simulation indicative sur un mois complet, avec la configuration de paie actuelle de la société.',
                 'Paramètres légaux RDC [À VALIDER] : barème IPR, CNSS, INPP, ONEM, IERE.',
             ],
+        ];
+    }
+
+    /**
+     * Simulation au format PDF, à remettre à un candidat. Le calcul est refait
+     * côté serveur ; le coût employeur n'y figure que sur demande.
+     *
+     * @param array<string, mixed> $input
+     */
+    public function pdfForActor(User $actor, ?int $requestedCompanyId, array $input): Response
+    {
+        $data = $this->documentForActor($actor, $requestedCompanyId, $input);
+
+        return Pdf::loadView('payroll.simulation', ['s' => $data])
+            ->setPaper('a4', 'portrait')
+            ->setOption('defaultFont', 'DejaVu Sans')
+            ->setOption('isHtml5ParserEnabled', true)
+            ->download($data['filename'].'.pdf');
+    }
+
+    /**
+     * @param array<string, mixed> $input
+     * @return array<string, mixed>
+     */
+    public function documentForActor(User $actor, ?int $requestedCompanyId, array $input): array
+    {
+        $company = $this->company($actor, $requestedCompanyId);
+        $result = $this->simulateForActor($actor, $requestedCompanyId, $input);
+        $candidate = trim((string) ($input['candidate_name'] ?? ''));
+
+        return $result + [
+            'company' => [
+                'name' => (string) ($company->legal_name ?: $company->name),
+                'address' => (string) ($company->address ?? ''),
+            ],
+            'candidate_name' => $candidate,
+            'job_title' => trim((string) ($input['job_title'] ?? '')),
+            'dependents' => (int) ($input['dependents'] ?? 0),
+            'seniority_years' => (float) ($input['seniority_years'] ?? 0),
+            'is_expatriate' => (bool) ($input['is_expatriate'] ?? false),
+            'show_employer_cost' => (bool) ($input['show_employer_cost'] ?? false),
+            'period_label' => Carbon::createFromFormat('Y-m-d', $result['period'].'-01')->locale('fr')->translatedFormat('F Y'),
+            'issued_at' => now()->format('d/m/Y'),
+            'filename' => rtrim('simulation-salaire-'.Str::slug($candidate), '-').'-'.$result['period'],
         ];
     }
 

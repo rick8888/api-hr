@@ -51,6 +51,7 @@
     <div style="margin-top:12px;">
         <h1>ATTESTATION ANNUELLE DE RÉMUNÉRATIONS ET DE RETENUES — {{ $c['year'] }}</h1>
         <p class="sub">Sommes versées et retenues opérées au titre de l'année {{ $c['year'] }} (bulletins validés ou payés) — montants en {{ $c['currency'] }}</p>
+        @if($c['provisional_until'])<p class="sub"><strong>Situation provisoire : année en cours, arrêtée à la paie de {{ $c['provisional_until'] }}.</strong></p>@endif
     </div>
 
     <div class="card">

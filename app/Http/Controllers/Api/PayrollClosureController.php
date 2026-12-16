@@ -6,12 +6,14 @@ namespace App\Http\Controllers\Api;
 
 use App\Application\Services\PayrollPeriodClosureService;
 use App\Application\Services\PayrollRetroAdjustmentService;
+use App\Application\Services\PayrollRetroBulkService;
 use App\Domain\Employee\Models\Employee;
 use App\Domain\Payroll\Models\PayrollPeriodClosure;
 use App\Domain\Payroll\Models\PayrollRetroAdjustment;
 use App\Engines\Exceptions\PayrollException;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Payroll\PayrollRetroAdjustmentRequest;
+use App\Http\Requests\Payroll\PayrollRetroBulkRequest;
 use Closure;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -24,6 +26,7 @@ class PayrollClosureController extends Controller
     public function __construct(
         private readonly PayrollPeriodClosureService $closures,
         private readonly PayrollRetroAdjustmentService $retro,
+        private readonly PayrollRetroBulkService $bulk,
     ) {}
 
     public function index(Request $request): Response
@@ -102,6 +105,37 @@ class PayrollClosureController extends Controller
                 $request->validated('reason'),
             ),
         ], Response::HTTP_CREATED));
+    }
+
+    public function retroBulkPreview(PayrollRetroBulkRequest $request): Response
+    {
+        $data = $request->validated();
+
+        return $this->guard(fn () => response()->json([
+            'data' => $this->bulk->previewForActor(
+                $request->user(),
+                $this->companyId($data),
+                $data['source_period'],
+                $data['target_period'],
+                $data['department'] ?? null,
+            ),
+        ]));
+    }
+
+    public function retroBulkStore(PayrollRetroBulkRequest $request): Response
+    {
+        $data = $request->validated();
+
+        return $this->guard(fn () => response()->json([
+            'data' => $this->bulk->applyForActor(
+                $request->user(),
+                $this->companyId($data),
+                $data['source_period'],
+                $data['target_period'],
+                array_map('intval', $data['employee_ids']),
+                $data['reason'] ?? null,
+            ),
+        ]));
     }
 
     public function retroCancel(Request $request, PayrollRetroAdjustment $payrollRetroAdjustment): Response

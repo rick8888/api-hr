@@ -172,7 +172,7 @@ final class PayrollAccountingExportService
             $warnings[] = 'Bulletins en plusieurs devises sur la période : '.implode(', ', array_keys($currencies)).'.';
         }
 
-        $labels = $this->labels($plan);
+        $labels = $this->labels($plan, $settings);
         $rows = [];
         foreach ($entries as $entry) {
             $entry['debit'] = round($entry['debit'], 2);
@@ -251,6 +251,16 @@ final class PayrollAccountingExportService
             'mime' => 'text/csv; charset=UTF-8',
             'content' => $content,
         ];
+    }
+
+    /**
+     * Plan de comptes du pays de la société.
+     *
+     * @return array{0: string, 1: array<string, mixed>}
+     */
+    public function planForCompany(Company $company): array
+    {
+        return $this->planFor(strtoupper((string) ($company->country?->code ?? '')));
     }
 
     /** @return array{0: string, 1: array<string, mixed>} */
@@ -355,14 +365,22 @@ final class PayrollAccountingExportService
     }
 
     /**
+     * Libellés par numéro de compte, y compris les comptes propres à la société.
+     *
      * @param array<string, mixed> $plan
+     * @param array<string, mixed> $settings
      * @return array<string, string>
      */
-    private function labels(array $plan): array
+    private function labels(array $plan, array $settings): array
     {
         $labels = [];
         foreach ((array) ($plan['accounts'] ?? []) as $account) {
             $labels[(string) $account['number']] = (string) $account['label'];
+        }
+        foreach ((array) ($settings['accounts'] ?? []) as $key => $number) {
+            if (isset($plan['accounts'][$key])) {
+                $labels[(string) $number] ??= (string) $plan['accounts'][$key]['label'];
+            }
         }
 
         return $labels;

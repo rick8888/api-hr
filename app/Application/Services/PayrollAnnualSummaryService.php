@@ -231,6 +231,7 @@ final class PayrollAnnualSummaryService
             'months' => $rows,
             'totals' => $this->round($total),
             'issued_at' => now()->format('d/m/Y'),
+            'provisional_until' => $this->isProvisional($year) ? mb_strtolower((string) end($rows)['label']) : null,
             'filename' => sprintf('attestation-remunerations-%s-%d', $employee->matricule, $year),
         ];
     }
@@ -238,6 +239,42 @@ final class PayrollAnnualSummaryService
     public function certificatePdfForActor(User $actor, Employee $employee, int $year): Response
     {
         $this->scope->ensureOwnsCompany($actor, $employee->company_id);
+
+        return $this->certificatePdf($employee, $year);
+    }
+
+    /**
+     * Années pour lesquelles le salarié a une attestation.
+     *
+     * @return list<array{year: int, months: int, provisional: bool}>
+     */
+    public function certificateYears(Employee $employee): array
+    {
+        return Payroll::query()
+            ->withoutGlobalScopes()
+            ->where('company_id', $employee->company_id)
+            ->where('employee_id', $employee->id)
+            ->whereIn('status', [Payroll::STATUS_VALIDATED, Payroll::STATUS_PAID])
+            ->pluck('period')
+            ->groupBy(fn (string $period) => substr($period, 0, 4))
+            ->map(fn (Collection $periods, int|string $year) => [
+                'year' => (int) $year,
+                'months' => $periods->unique()->count(),
+                'provisional' => $this->isProvisional((int) $year),
+            ])
+            ->sortByDesc('year')
+            ->values()
+            ->all();
+    }
+
+    /** Année non terminée : d'autres bulletins peuvent encore s'ajouter. */
+    private function isProvisional(int $year): bool
+    {
+        return $year >= (int) now()->format('Y');
+    }
+
+    public function certificatePdf(Employee $employee, int $year): Response
+    {
         $data = $this->certificate($employee, $year);
 
         return Pdf::loadView('payroll.annual-certificate', ['c' => $data])
