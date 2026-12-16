@@ -31,4 +31,14 @@ return [
         ],
     ],
 
+    /*
+    | 1.7 — Taux de change officiels de la Banque Centrale du Congo, lus chaque
+    | jour sur sa page « Cours de change » (pas d'API publique).
+    */
+    'bcc' => [
+        'rates_url' => env('BCC_RATES_URL', 'https://www.bcc.cd/operations-et-marches/domaine-operationnel/operations-de-change/cours-de-change'),
+        'currencies' => env('BCC_CURRENCIES', 'USD,EUR'),
+        'timeout' => (int) env('BCC_TIMEOUT', 20),
+    ],
+
 ];

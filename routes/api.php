@@ -235,6 +235,8 @@ Route::prefix('v1')->group(function () {
         Route::middleware('permission:payroll.manage|platform.manage')->group(function () {
             Route::get('exchange-rates', [ExchangeRateController::class, 'index']);
             Route::post('exchange-rates', [ExchangeRateController::class, 'store']);
+            Route::post('exchange-rates/fetch-bcc', [ExchangeRateController::class, 'fetchBcc'])
+                ->middleware('throttle:6,1');
             Route::delete('exchange-rates/{exchangeRate}', [ExchangeRateController::class, 'destroy']);
         });
 

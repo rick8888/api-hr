@@ -1,6 +1,6 @@
 # Reste à faire — SIRH Afrique / RDC
 
-> Mis à jour le 14 décembre 2026 : phase 1 close (commits `d658a31` / `b15f905`), phase 2 en cours (2.1 à 2.4, 2.6 et 2.7 livrés ; reste 2.5).
+> Mis à jour le 14 décembre 2026 : phase 1 close (commits `d658a31` / `b15f905`), phase 2 livrée (2.1 à 2.7) ; 1.7 fait le 16/12/2026.
 > Détail de l'audit et de la feuille de route : [`AUDIT_SIRH_2026-12-14.md`](AUDIT_SIRH_2026-12-14.md).
 
 ## 1. Clôture de la phase 1
@@ -13,7 +13,7 @@
 | 1.4 | Supprimer les maquettes | ✅ Fait le 14/12/2026 (front `7e7eb48`) : `EmployeeShow.vue`, `EditEmployee.vue` et `Entreprise.vue` supprimés, anciennes URL redirigées. | — |
 | 1.5 | **Formats bancaires réels** | Remplacer l'export CSV générique des lots de paiement par les formats Rawbank, Equity BCDC, TMB et les fichiers B2C M-Pesa / Orange Money / Airtel Money (obtenir les spécifications auprès des banques et opérateurs). | Dev + partenaires |
 | 1.6 | **Mise en production** | `php artisan migrate` sur le serveur. Avant d'activer l'auth par cookie (`SANCTUM_SPA_COOKIE=true`, `VITE_AUTH_MODE=cookie`) : configurer `SESSION_DOMAIN`, `SANCTUM_STATEFUL_DOMAINS`, `CORS_ALLOWED_ORIGINS` explicites et `CORS_SUPPORTS_CREDENTIALS=true`. | Dev / ops |
-| 1.7 | Taux de change officiels | Aujourd'hui saisis à la main (taux plateforme ou société). Prévoir une alimentation quotidienne du taux BCC. | Dev |
+| 1.7 | Taux de change officiels | ✅ Fait le 16/12/2026 : cours « moyens » de la BCC lus chaque jour sur sa page « Cours de change » (pas d'API publique), commande `hr:fetch-bcc-rates` planifiée à 10:00 et 15:00 (heure de Kinshasa), enregistrés comme taux officiels plateforme (source BCC, USD et EUR → CDF, réglable par `BCC_CURRENCIES`) ; bouton « Récupérer le taux BCC » (super-admin) dans Paie → Taux de change ; un cours qui s'écarte de plus de 20 % du précédent est refusé et journalisé. **Reste** : lancer le planificateur en production (`php artisan schedule:run` chaque minute via cron) ; si la BCC change sa page, adapter `BccRatesParser` (l'import échoue proprement, sans enregistrer de taux faux). | Dev / ops |
 
 ## 2. Phase 2 (3 à 6 mois) : « Différenciation »
 

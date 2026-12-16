@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Api;
 
+use App\Application\Services\Currency\BccExchangeRateImporter;
+use App\Application\Services\Currency\BccRatesException;
 use App\Application\Services\ExchangeRateService;
 use App\Domain\Currency\Models\ExchangeRate;
 use App\Http\Controllers\Controller;
@@ -12,6 +14,7 @@ use App\Http\Resources\ExchangeRateResource;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
+use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
 
 class ExchangeRateController extends Controller
 {
@@ -40,5 +43,24 @@ class ExchangeRateController extends Controller
         $this->service->deleteForActor($request->user(), $exchangeRate);
 
         return response()->json(null, 204);
+    }
+
+    /**
+     * 1.7 — Récupère tout de suite les cours officiels BCC (super-admin :
+     * ce sont des taux plateforme, communs à toutes les sociétés).
+     */
+    public function fetchBcc(Request $request, BccExchangeRateImporter $importer): JsonResponse
+    {
+        if ($request->user()?->role !== 'super_admin') {
+            throw new AccessDeniedHttpException('Réservé au super-administrateur.');
+        }
+
+        try {
+            $result = $importer->import(null, false, (int) $request->user()->id);
+        } catch (BccRatesException $e) {
+            return response()->json(['message' => $e->getMessage()], 502);
+        }
+
+        return response()->json(['data' => $result]);
     }
 }
