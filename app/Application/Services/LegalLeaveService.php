@@ -21,6 +21,11 @@ use Illuminate\Support\Facades\DB;
  * les règles du pays (jours par mois de service, jeunes travailleurs, ancienneté)
  * et l'applique aux soldes de l'année. Un solde n'est jamais baissé : un droit
  * supérieur (convention, contrat) est conservé.
+ *
+ * Deux modes par société (settings.leave.legal_accrual) :
+ *  - « annual » : le droit de l'année est crédité en une fois (bouton « Appliquer ») ;
+ *  - « monthly » : chaque mois entier de service crédite rate + ancienneté / 12
+ *    (commande quotidienne hr:accrue-legal-leave, rattrapage des mois manquants).
  */
 final class LegalLeaveService
 {
@@ -29,10 +34,180 @@ final class LegalLeaveService
         private readonly AuditLogger $audit,
     ) {}
 
+    public const MODE_ANNUAL = 'annual';
+
+    public const MODE_MONTHLY = 'monthly';
+
+    public const ADJUSTMENT_ANNUAL = 'legal_entitlement';
+
+    public const ADJUSTMENT_MONTHLY = 'legal_accrual';
+
+    public function mode(Company $company): string
+    {
+        return (($company->settings ?? [])['leave']['legal_accrual'] ?? null) === self::MODE_MONTHLY
+            ? self::MODE_MONTHLY
+            : self::MODE_ANNUAL;
+    }
+
+    /**
+     * Change le mode d'acquisition ; en mensuel, crédite tout de suite les mois écoulés.
+     *
+     * @return array<string, mixed>
+     */
+    public function setMode(User $actor, string $mode, int $year): array
+    {
+        [$company] = $this->context($actor, $year);
+        $settings = $company->settings ?? [];
+        $settings['leave'] = array_merge((array) ($settings['leave'] ?? []), ['legal_accrual' => $mode]);
+        $company->forceFill(['settings' => $settings])->save();
+        $this->audit->log('leave.legal_accrual_mode', $company, ['mode' => $mode], 'leave', $actor->id);
+
+        $credited = $mode === self::MODE_MONTHLY ? $this->accrueCompany($company, CarbonImmutable::today(), $actor->id) : 0;
+
+        return ['credited' => $credited, 'preview' => $this->preview($actor, $year)];
+    }
+
+    /** Sociétés en acquisition mensuelle : crédite les mois entiers écoulés de l'année. */
+    public function accrueAll(CarbonImmutable $asOf): int
+    {
+        $credited = 0;
+        Company::query()->with('country')->whereNotNull('settings')->each(function (Company $company) use ($asOf, &$credited) {
+            if ($this->mode($company) === self::MODE_MONTHLY) {
+                $credited += $this->accrueCompany($company, $asOf);
+            }
+        });
+
+        return $credited;
+    }
+
+    /**
+     * Crédite chaque mois entier de service, de janvier au dernier mois achevé, une seule fois.
+     * Une année déjà créditée en une fois (mode annuel) n'est pas recréditée.
+     */
+    public function accrueCompany(Company $company, CarbonImmutable $asOf, ?int $actorId = null): int
+    {
+        $last = $asOf->startOfMonth()->subMonth();
+        $year = $last->year;
+        $code = (string) $company->country?->code;
+        $credited = 0;
+
+        foreach ($this->employees($company->id, $year) as $employee) {
+            $cumulative = 0.0;
+            $creditedDays = 0.0;
+            for ($month = 1; $month <= $last->month; $month++) {
+                $start = CarbonImmutable::create($year, $month, 1);
+                $rules = $this->countryRules->effective(CountryRuleSet::KIND_LEAVE, $code, $start->toDateString())[1] ?? null;
+                if ($rules === null || ! $this->servedFullMonth($employee, $start)) {
+                    continue;
+                }
+                $annual = $rules['annual'];
+                $type = $this->leaveType($company->id, (string) $annual['code']) ?? $this->createType($company->id, $annual, true, (string) $code);
+                if ($this->alreadyCreditedForYear($employee->id, $type->id, $year)) {
+                    break;
+                }
+                // Cumul exact : 12 mois donnent exactement le droit annuel, sans écart d'arrondi.
+                $entitlement = $this->annualEntitlement($employee, $year, $annual);
+                $seniority = $this->seniorityDays($employee, $start->endOfMonth(), $annual);
+                $cumulative += $entitlement['rate'] + $seniority / 12;
+                $credit = round(round($cumulative, 2) - $creditedDays, 2);
+                $creditedDays = round($cumulative, 2);
+                $period = $start->format('Y-m');
+
+                if ($this->hasMonthlyCredit($employee->id, $type->id, $period)) {
+                    continue;
+                }
+                DB::transaction(function () use ($company, $employee, $type, $year, $period, $credit, $entitlement, $seniority, $actorId) {
+                    $balance = LeaveBalance::query()->firstOrCreate(
+                        ['company_id' => $company->id, 'employee_id' => $employee->id, 'leave_type_id' => $type->id, 'year' => $year],
+                        ['entitled' => 0, 'carried_forward' => 0, 'additional' => 0],
+                    );
+                    $before = (float) $balance->entitled;
+                    $balance->update(['entitled' => round($before + $credit, 2)]);
+                    LeaveBalanceAdjustment::query()->create([
+                        'leave_balance_id' => $balance->id,
+                        'company_id' => $company->id,
+                        'employee_id' => $employee->id,
+                        'leave_type_id' => $type->id,
+                        'adjusted_by' => $actorId,
+                        'year' => $year,
+                        'period' => $period,
+                        'type' => self::ADJUSTMENT_MONTHLY,
+                        'days' => $credit,
+                        'balance_before' => $before,
+                        'balance_after' => round($before + $credit, 2),
+                        'reason' => "Acquisition légale {$period} : {$entitlement['rate']} j".($seniority > 0 ? " + {$seniority} j d'ancienneté / 12" : ''),
+                    ]);
+                });
+                $credited++;
+            }
+        }
+
+        return $credited;
+    }
+
+    private function servedFullMonth(Employee $employee, CarbonImmutable $monthStart): bool
+    {
+        $hiredOk = $employee->hired_at === null || CarbonImmutable::parse($employee->hired_at)->lessThanOrEqualTo($monthStart);
+        $notLeft = $employee->terminated_at === null
+            || CarbonImmutable::parse($employee->terminated_at)->greaterThanOrEqualTo($monthStart->endOfMonth()->startOfDay());
+
+        return $hiredOk && $notLeft;
+    }
+
+    /** @param array<string, mixed> $annual */
+    private function seniorityDays(Employee $employee, CarbonImmutable $at, array $annual): float
+    {
+        $every = (int) $annual['seniority_every_years'];
+        if ($every <= 0 || $employee->hired_at === null) {
+            return 0.0;
+        }
+        $years = (int) floor(CarbonImmutable::parse($employee->hired_at)->diffInYears($at->addDay()->startOfDay()));
+
+        return intdiv(max(0, $years), $every) * (float) $annual['seniority_extra_days'];
+    }
+
+    private function alreadyCreditedForYear(int $employeeId, int $typeId, int $year): bool
+    {
+        return LeaveBalanceAdjustment::query()
+            ->where('employee_id', $employeeId)
+            ->where('leave_type_id', $typeId)
+            ->where('year', $year)
+            ->where('type', self::ADJUSTMENT_ANNUAL)
+            ->exists();
+    }
+
+    private function hasMonthlyCredit(int $employeeId, int $typeId, string $period): bool
+    {
+        return LeaveBalanceAdjustment::query()
+            ->where('employee_id', $employeeId)
+            ->where('leave_type_id', $typeId)
+            ->where('type', self::ADJUSTMENT_MONTHLY)
+            ->where('period', $period)
+            ->exists();
+    }
+
+    /** @param array<string, mixed> $definition */
+    private function createType(int $companyId, array $definition, bool $isAnnual, string $countryCode): LeaveType
+    {
+        return LeaveType::query()->create([
+            'company_id' => $companyId,
+            'code' => $definition['code'],
+            'name' => $definition['name'],
+            'description' => "Congé légal ({$countryCode})",
+            'proof_required' => (bool) ($definition['proof_required'] ?? false),
+            'enable_automatic_accrual' => false,
+            'accrual_rate' => $isAnnual ? (float) $definition['days_per_month'] : 0,
+            'allow_carry_forward' => $isAnnual && (bool) $definition['allow_carry_forward'],
+            'allow_encashment' => $isAnnual && (bool) $definition['allow_encashment'],
+            'is_active' => true,
+        ]);
+    }
+
     /** @return array<string, mixed> */
     public function preview(User $actor, int $year): array
     {
         [$company, $rules] = $this->context($actor, $year);
+        $mode = $this->mode($company);
         $annual = $rules['annual'];
         $type = $this->leaveType($company->id, (string) $annual['code']);
         $balances = $type === null ? collect() : LeaveBalance::query()
@@ -42,10 +217,19 @@ final class LegalLeaveService
             ->get()
             ->keyBy('employee_id');
 
-        $rows = $this->employees($company->id, $year)->map(function (Employee $employee) use ($annual, $year, $balances) {
+        $accrued = $type === null ? collect() : LeaveBalanceAdjustment::query()
+            ->where('leave_type_id', $type->id)
+            ->where('year', $year)
+            ->where('type', self::ADJUSTMENT_MONTHLY)
+            ->selectRaw('employee_id, SUM(days) as days')
+            ->groupBy('employee_id')
+            ->pluck('days', 'employee_id');
+
+        $rows = $this->employees($company->id, $year)->map(function (Employee $employee) use ($annual, $year, $balances, $mode, $accrued) {
             $legal = $this->annualEntitlement($employee, $year, $annual);
             $current = $balances->get($employee->id)?->entitled;
             $status = match (true) {
+                $mode === self::MODE_MONTHLY => 'monthly',
                 $current === null || (float) $current < $legal['days'] => 'raise',
                 abs((float) $current - $legal['days']) < 0.001 => 'ok',
                 default => 'above',
@@ -58,6 +242,7 @@ final class LegalLeaveService
                 'hired_at' => $employee->hired_at?->toDateString(),
                 'current' => $current !== null ? (float) $current : null,
                 'status' => $status,
+                'accrued' => round((float) ($accrued[$employee->id] ?? 0), 2),
             ] + $legal;
         })->values();
 
@@ -70,6 +255,7 @@ final class LegalLeaveService
 
         return [
             'year' => $year,
+            'mode' => $mode,
             'country_code' => $company->country?->code,
             'description' => $rules['description'] ?? null,
             'annual' => $annual,
@@ -96,18 +282,7 @@ final class LegalLeaveService
             foreach ($preview['missing_types'] as $missing) {
                 $isAnnual = $missing['code'] === $annual['code'];
                 $definition = $isAnnual ? $annual : collect($rules['other_types'])->firstWhere('code', $missing['code']);
-                $created[] = LeaveType::query()->create([
-                    'company_id' => $companyId,
-                    'code' => $missing['code'],
-                    'name' => $missing['name'],
-                    'description' => 'Congé légal ('.$preview['country_code'].')',
-                    'proof_required' => (bool) ($definition['proof_required'] ?? false),
-                    'enable_automatic_accrual' => false,
-                    'accrual_rate' => $isAnnual ? (float) $annual['days_per_month'] : 0,
-                    'allow_carry_forward' => $isAnnual && (bool) $annual['allow_carry_forward'],
-                    'allow_encashment' => $isAnnual && (bool) $annual['allow_encashment'],
-                    'is_active' => true,
-                ])->code;
+                $created[] = $this->createType($companyId, $definition, $isAnnual, (string) $preview['country_code'])->code;
             }
 
             $type = $this->leaveType($companyId, (string) $annual['code']);
@@ -128,7 +303,7 @@ final class LegalLeaveService
                     'leave_type_id' => $type->id,
                     'adjusted_by' => $actor->id,
                     'year' => $year,
-                    'type' => 'legal_entitlement',
+                    'type' => self::ADJUSTMENT_ANNUAL,
                     'days' => $row['days'] - $before,
                     'balance_before' => $before,
                     'balance_after' => $row['days'],
@@ -145,6 +320,11 @@ final class LegalLeaveService
 
             return ['created_types' => $created, 'raised' => $raised];
         });
+
+        $company = Company::query()->with('country')->findOrFail($companyId);
+        $created['credited'] = $this->mode($company) === self::MODE_MONTHLY
+            ? $this->accrueCompany($company, CarbonImmutable::today(), $actor->id)
+            : 0;
 
         return $created + ['preview' => $this->preview($actor, $year)];
     }

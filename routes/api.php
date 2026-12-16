@@ -430,6 +430,7 @@ Route::prefix('v1')->group(function () {
             // Congés légaux du pays (3.2) : aperçu puis relèvement des soldes au minimum légal.
             Route::get('legal-leave/entitlements', [LegalLeaveController::class, 'preview']);
             Route::post('legal-leave/entitlements', [LegalLeaveController::class, 'apply']);
+            Route::put('legal-leave/mode', [LegalLeaveController::class, 'mode']);
         });
 
         Route::middleware('permission:organization.manage|employees.manage|self_service.access')->group(function () {

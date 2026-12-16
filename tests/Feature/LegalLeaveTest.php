@@ -78,6 +78,43 @@ final class LegalLeaveTest extends TestCase
         $this->assertSame(4, \App\Domain\Leave\Models\LeaveBalanceAdjustment::query()->where('type', 'legal_entitlement')->count());
     }
 
+    public function test_monthly_mode_credits_each_full_month_once_and_catches_up(): void
+    {
+        $this->travelTo('2026-07-10');
+        $this->actingAs($this->admin, 'sanctum');
+        $data = $this->putJson('/api/v1/legal-leave/mode', ['mode' => 'monthly', 'year' => 2026])->assertOk()->json('data');
+
+        // Janvier à juin : KS-1 6 × (1 + 2/12) = 7 ; KS-3 (moins de 18 ans) 6 × 1,5 = 9 ;
+        // KS-4 sorti le 31 mars : 3 mois ; KS-2 embauché en juillet : rien.
+        $this->assertSame(6 + 6 + 3, $data['credited']);
+        $this->assertSame('monthly', $data['preview']['mode']);
+        $accrued = collect($data['preview']['rows'])->pluck('accrued', 'matricule')->all();
+        $this->assertEquals(['KS-1' => 7.0, 'KS-2' => 0.0, 'KS-3' => 9.0, 'KS-4' => 3.0], $accrued);
+        $this->assertSame('monthly', $data['preview']['rows'][0]['status']);
+
+        // Relancer le même jour ne crédite rien de plus.
+        $this->artisan('hr:accrue-legal-leave', ['--date' => '2026-07-10'])->expectsOutputToContain('0 crédit(s)')->assertSuccessful();
+        // Le mois suivant : juillet seulement (KS-1 8,17 cumulé, KS-2 1, KS-3 +1,5).
+        $this->artisan('hr:accrue-legal-leave', ['--date' => '2026-08-02'])->expectsOutputToContain('3 crédit(s)')->assertSuccessful();
+        $balance = fn (string $m) => (float) LeaveBalance::query()->where('employee_id', Employee::query()->where('matricule', $m)->value('id'))->value('entitled');
+        $this->assertEqualsWithDelta(8.17, $balance('KS-1'), 0.001);
+        $this->assertEqualsWithDelta(1.0, $balance('KS-2'), 0.001);
+        $this->assertEqualsWithDelta(10.5, $balance('KS-3'), 0.001);
+        $this->assertSame(1, \App\Domain\Leave\Models\LeaveBalanceAdjustment::query()->where('period', '2026-07')->where('employee_id', Employee::query()->where('matricule', 'KS-1')->value('id'))->count());
+    }
+
+    public function test_a_year_already_credited_in_one_go_is_not_credited_again_monthly(): void
+    {
+        $this->travelTo('2026-07-10');
+        $this->actingAs($this->admin, 'sanctum');
+        $this->postJson('/api/v1/legal-leave/entitlements', ['year' => 2026])->assertOk();
+        $data = $this->putJson('/api/v1/legal-leave/mode', ['mode' => 'monthly', 'year' => 2026])->assertOk()->json('data');
+
+        // Le droit de l'année a déjà été crédité en une fois : aucun crédit mensuel en plus.
+        $this->assertSame(0, $data['credited']);
+        $this->assertEqualsWithDelta(14.0, (float) LeaveBalance::query()->where('employee_id', Employee::query()->where('matricule', 'KS-1')->value('id'))->value('entitled'), 0.001);
+    }
+
     public function test_platform_version_changes_the_rate_and_managers_cannot_apply(): void
     {
         $platform = User::query()->create(['name' => 'Plateforme', 'email' => 'p@kin.test', 'password' => 'secret-password', 'role' => 'super_admin']);

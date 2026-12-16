@@ -30,6 +30,16 @@ class LegalLeaveController extends Controller
         return $this->guard(fn () => ['data' => $this->service->apply($request->user(), $year)]);
     }
 
+    public function mode(Request $request): JsonResponse
+    {
+        $data = $request->validate([
+            'mode' => ['required', 'in:'.LegalLeaveService::MODE_ANNUAL.','.LegalLeaveService::MODE_MONTHLY],
+            'year' => ['required', 'integer', 'min:2000', 'max:2100'],
+        ]);
+
+        return $this->guard(fn () => ['data' => $this->service->setMode($request->user(), $data['mode'], (int) $data['year'])]);
+    }
+
     private function year(Request $request): int
     {
         return (int) $request->validate(['year' => ['required', 'integer', 'min:2000', 'max:2100']])['year'];

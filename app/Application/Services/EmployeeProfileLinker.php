@@ -154,7 +154,9 @@ final class EmployeeProfileLinker
                 continue;
             }
 
-            $defaultEntitled = (float) (LeaveBalance::query()
+            // Acquisition mensuelle des congés légaux : le droit se constitue mois par mois.
+            $monthly = (($employee->company?->settings ?? [])['leave']['legal_accrual'] ?? null) === 'monthly';
+            $defaultEntitled = $monthly ? 0.0 : (float) (LeaveBalance::query()
                 ->where('company_id', $employee->company_id)
                 ->where('leave_type_id', $type->id)
                 ->where('year', $year)

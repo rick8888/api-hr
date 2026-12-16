@@ -38,6 +38,9 @@ Schedule::command('hr:generate-payrolls')->dailyAt('02:00');
 Schedule::command('hr:send-probation-reminders')->dailyAt('08:00')->withoutOverlapping();
 Schedule::command('hr:send-objective-reminders')->dailyAt('08:15')->withoutOverlapping();
 
+// 3.2 — Acquisition mensuelle des congés légaux (sociétés en mode mensuel ; rattrape les mois manquants).
+Schedule::command('hr:accrue-legal-leave')->dailyAt('01:30')->withoutOverlapping();
+
 // 1.7 — Taux officiels BCC : publication le matin (heure de Kinshasa), seconde tentative l'après-midi.
 Schedule::command('hr:fetch-bcc-rates')->dailyAt('10:00')->timezone('Africa/Kinshasa')->withoutOverlapping();
 Schedule::command('hr:fetch-bcc-rates')->dailyAt('15:00')->timezone('Africa/Kinshasa')->withoutOverlapping();

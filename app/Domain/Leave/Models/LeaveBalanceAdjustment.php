@@ -18,6 +18,7 @@ class LeaveBalanceAdjustment extends Model
         'leave_type_id',
         'adjusted_by',
         'year',
+        'period',
         'type',
         'days',
         'balance_before',
