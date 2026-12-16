@@ -1,8 +1,8 @@
 <!DOCTYPE html>
-<html lang="fr">
+<html lang="{{ str_replace('_', '-', app()->getLocale()) }}">
 <head>
     <meta http-equiv="Content-Type" content="text/html; charset=utf-8"/>
-    <title>Fiche de paie</title>
+    <title>{{ __('Fiche de paie') }}</title>
     <style>
         @@page { margin: 7mm 10mm 7mm 10mm; }
         body {
@@ -212,7 +212,7 @@
                                     <p class="co-line"><strong>{{ $b['company']['org_label'] }} :</strong> {{ $b['company']['org'] }}</p>
                                 @endif
                                 @if($b['company']['convention'] !== '')
-                                    <p class="co-line"><strong>Convention :</strong> {{ $b['company']['convention'] }}</p>
+                                    <p class="co-line"><strong>{{ __('Convention :') }}</strong> {{ $b['company']['convention'] }}</p>
                                 @endif
                             </td>
                             @if(!empty($b['company']['logo_src']))
@@ -225,9 +225,9 @@
                 </div>
             </td>
             <td class="title-wrap">
-                <p class="doc-title">Fiche de paie</p>
-                <p class="period">Période du : <strong>{{ $b['period_start'] }}</strong> au : <strong>{{ $b['period_end'] }}</strong></p>
-                <p class="period">Paiement le : <strong>{{ $b['payment_date'] }}</strong></p>
+                <p class="doc-title">{{ __('Fiche de paie') }}</p>
+                <p class="period">{{ __('Période du :') }} <strong>{{ $b['period_start'] }}</strong> {{ __('au :') }} <strong>{{ $b['period_end'] }}</strong></p>
+                <p class="period">{{ __('Paiement le :') }} <strong>{{ $b['payment_date'] }}</strong></p>
             </td>
         </tr>
     </table>
@@ -236,28 +236,28 @@
         <tr>
             <td class="meta">
                 @if($b['employee']['matricule'] !== '')
-                    <span class="k">Matricule :</span> {{ $b['employee']['matricule'] }}<br>
+                    <span class="k">{{ __('Matricule :') }}</span> {{ $b['employee']['matricule'] }}<br>
                 @endif
                 @if($b['employee']['ssn'] !== '')
-                    <span class="k">N° Sécurité Sociale :</span> {{ $b['employee']['ssn'] }}<br>
+                    <span class="k">{{ __('N° Sécurité Sociale :') }}</span> {{ $b['employee']['ssn'] }}<br>
                 @endif
                 @if($b['employee']['hired_at'] !== '')
-                    <span class="k">Entrée le :</span> {{ $b['employee']['hired_at'] }}<br>
+                    <span class="k">{{ __('Entrée le :') }}</span> {{ $b['employee']['hired_at'] }}<br>
                 @endif
                 @if($b['employee']['job_title'] !== '')
-                    <span class="k">Emploi :</span> {{ $b['employee']['job_title'] }}<br>
+                    <span class="k">{{ __('Emploi :') }}</span> {{ $b['employee']['job_title'] }}<br>
                 @endif
                 @if($b['employee']['qualification'] !== '')
-                    <span class="k">Qualification :</span> {{ $b['employee']['qualification'] }}<br>
+                    <span class="k">{{ __('Qualification :') }}</span> {{ $b['employee']['qualification'] }}<br>
                 @endif
                 @if($b['employee']['coefficient'] !== '')
-                    <span class="k">Coefficient :</span> {{ $b['employee']['coefficient'] }}<br>
+                    <span class="k">{{ __('Coefficient :') }}</span> {{ $b['employee']['coefficient'] }}<br>
                 @endif
                 @if($b['employee']['ss_ceiling'] !== '')
-                    <span class="k">Plafond Sécurité Sociale :</span> {{ $b['employee']['ss_ceiling'] }}<br>
+                    <span class="k">{{ __('Plafond Sécurité Sociale :') }}</span> {{ $b['employee']['ss_ceiling'] }}<br>
                 @endif
                 @if($b['employee']['contract_type'] !== '')
-                    <span class="k">Contrat :</span> {{ $b['employee']['contract_type'] }}
+                    <span class="k">{{ __('Contrat :') }}</span> {{ $b['employee']['contract_type'] }}
                 @endif
             </td>
             <td>
@@ -272,12 +272,12 @@
     <table class="grid">
         <thead>
             <tr>
-                <th class="rub">Rubriques</th>
-                <th class="w13">Base</th>
-                <th class="w13">Taux salarial</th>
-                <th class="w13">Cot. salariales</th>
-                <th class="w13">Taux patronal</th>
-                <th class="w13">Cot. patronales</th>
+                <th class="rub">{{ __('Rubriques') }}</th>
+                <th class="w13">{{ __('Base') }}</th>
+                <th class="w13">{{ __('Taux salarial') }}</th>
+                <th class="w13">{{ __('Cot. salariales') }}</th>
+                <th class="w13">{{ __('Taux patronal') }}</th>
+                <th class="w13">{{ __('Cot. patronales') }}</th>
             </tr>
         </thead>
         <tbody>
@@ -298,7 +298,7 @@
                 @endif
             @endforeach
             <tr class="net-social">
-                <td class="rub">MONTANT NET SOCIAL</td>
+                <td class="rub">{{ __('MONTANT NET SOCIAL') }}</td>
                 <td></td>
                 <td></td>
                 <td class="num">{{ $b['net_social'] }}</td>
@@ -310,7 +310,7 @@
 
     <table class="net-before">
         <tr>
-            <td>NET À PAYER AVANT IMPÔT SUR LE REVENU</td>
+            <td>{{ __('NET À PAYER AVANT IMPÔT SUR LE REVENU') }}</td>
             <td class="num amt">{{ $b['net_before_tax'] }}</td>
         </tr>
     </table>
@@ -319,23 +319,23 @@
         <tr>
             <td>
                 <table class="kv">
-                    <tr><td class="k">Heures période</td><td class="num">{{ $b['hours']['period'] }}</td></tr>
-                    <tr><td class="k">Cumul heures</td><td class="num">{{ $b['hours']['ytd'] }}</td></tr>
-                    <tr><td class="k">Cumul heures sup.</td><td class="num">{{ $b['hours']['overtime'] }}</td></tr>
+                    <tr><td class="k">{{ __('Heures période') }}</td><td class="num">{{ $b['hours']['period'] }}</td></tr>
+                    <tr><td class="k">{{ __('Cumul heures') }}</td><td class="num">{{ $b['hours']['ytd'] }}</td></tr>
+                    <tr><td class="k">{{ __('Cumul heures sup.') }}</td><td class="num">{{ $b['hours']['overtime'] }}</td></tr>
                 </table>
             </td>
             <td>
                 <table class="kv">
-                    <tr><td class="k">Cumul bases</td><td class="num">{{ $b['cumul']['base'] }}</td></tr>
-                    <tr><td class="k">Cumul brut</td><td class="num">{{ $b['cumul']['gross'] }}</td></tr>
-                    <tr><td class="k">Cumul imposable</td><td class="num">{{ $b['cumul']['taxable'] }}</td></tr>
+                    <tr><td class="k">{{ __('Cumul bases') }}</td><td class="num">{{ $b['cumul']['base'] }}</td></tr>
+                    <tr><td class="k">{{ __('Cumul brut') }}</td><td class="num">{{ $b['cumul']['gross'] }}</td></tr>
+                    <tr><td class="k">{{ __('Cumul imposable') }}</td><td class="num">{{ $b['cumul']['taxable'] }}</td></tr>
                 </table>
             </td>
             <td>
                 <table class="kv">
-                    <tr><td class="k">Total cot. patronales</td><td class="num">{{ $b['cost']['employer'] }}</td></tr>
-                    <tr><td class="k">Total des retenues</td><td class="num">{{ $b['cost']['deductions'] }}</td></tr>
-                    <tr><td class="k">Coût global période</td><td class="num"><strong>{{ $b['cost']['global'] }}</strong></td></tr>
+                    <tr><td class="k">{{ __('Total cot. patronales') }}</td><td class="num">{{ $b['cost']['employer'] }}</td></tr>
+                    <tr><td class="k">{{ __('Total des retenues') }}</td><td class="num">{{ $b['cost']['deductions'] }}</td></tr>
+                    <tr><td class="k">{{ __('Coût global période') }}</td><td class="num"><strong>{{ $b['cost']['global'] }}</strong></td></tr>
                 </table>
             </td>
         </tr>
@@ -348,16 +348,16 @@
                     <table class="tax">
                         <thead>
                             <tr>
-                                <th>Impôt sur le revenu</th>
-                                <th>Base</th>
-                                <th>Taux</th>
-                                <th>Montant</th>
-                                <th>Cumul annuel</th>
+                                <th>{{ __('Impôt sur le revenu') }}</th>
+                                <th>{{ __('Base') }}</th>
+                                <th>{{ __('Taux') }}</th>
+                                <th>{{ __('Montant') }}</th>
+                                <th>{{ __('Cumul annuel') }}</th>
                             </tr>
                         </thead>
                         <tbody>
                             <tr>
-                                <td class="l">Montant net imposable</td>
+                                <td class="l">{{ __('Montant net imposable') }}</td>
                                 <td class="num">{{ $b['income_tax']['base'] }}</td>
                                 <td></td>
                                 <td></td>
@@ -375,13 +375,13 @@
                 @endif
 
                 <div class="leave">
-                    <p class="leave-title">Congés Payés</p>
+                    <p class="leave-title">{{ __('Congés Payés') }}</p>
                     <table>
                         <tr>
-                            <td>En cours<br><strong>{{ $b['leave']['current'] }}</strong></td>
-                            <td>Acquis<br><strong>{{ $b['leave']['acquired'] }}</strong></td>
-                            <td>Pris<br><strong>{{ $b['leave']['taken'] }}</strong></td>
-                            <td>Solde<br><strong>{{ $b['leave']['balance'] }}</strong></td>
+                            <td>{{ __('En cours') }}<br><strong>{{ $b['leave']['current'] }}</strong></td>
+                            <td>{{ __('Acquis') }}<br><strong>{{ $b['leave']['acquired'] }}</strong></td>
+                            <td>{{ __('Pris') }}<br><strong>{{ $b['leave']['taken'] }}</strong></td>
+                            <td>{{ __('Solde') }}<br><strong>{{ $b['leave']['balance'] }}</strong></td>
                         </tr>
                     </table>
                 </div>
@@ -389,21 +389,21 @@
             <td style="width:38%; vertical-align:bottom;">
                 <table class="pay">
                     <tr>
-                        <td class="lbl">Net à payer<br>au salarié</td>
+                        <td class="lbl">{{ __('Net à payer') }}<br>{{ __('au salarié') }}</td>
                         <td style="width:58%;">
                             <div class="box">{{ $b['net_to_pay'] }}</div>
                         </td>
                     </tr>
                     @if(!empty($b['payment']))
                         <tr>
-                            <td class="fx-lbl">Net versé en {{ $b['payment']['currency'] }}</td>
+                            <td class="fx-lbl">{{ __('Net versé en :currency', ['currency' => $b['payment']['currency']]) }}</td>
                             <td class="fx-cell" style="width:58%;">
                                 <div class="box box-fx">{{ $b['payment']['amount'] }}</div>
                             </td>
                         </tr>
                         <tr>
                             <td colspan="2" class="fx-note">
-                                Taux {{ $b['payment']['rate'] }} au {{ $b['payment']['rate_date'] }} · calcul en {{ $b['currency'] }}
+                                {{ __('Taux :rate au :date · calcul en :currency', ['rate' => $b['payment']['rate'], 'date' => $b['payment']['rate_date'], 'currency' => $b['currency']]) }}
                             </td>
                         </tr>
                     @endif
@@ -413,10 +413,10 @@
     </table>
 
     <p class="foot">
-        Bulletin de paie simplifié — Conservez ce document sans limitation de durée.
-        Document généré électroniquement
+        {{ __('Bulletin de paie simplifié — Conservez ce document sans limitation de durée.') }}
+        {{ __('Document généré électroniquement') }}
         @if(!empty($b['period_month']))
-            pour {{ $b['period_month'] }}
+            {{ __('pour') }} {{ $b['period_month'] }}
         @endif.
     </p>
 </body>

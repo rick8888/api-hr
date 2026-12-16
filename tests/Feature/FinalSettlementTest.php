@@ -277,6 +277,68 @@ final class FinalSettlementTest extends TestCase
         $this->assertNull(app(PayslipPdfService::class)->build($payroll->fresh())['payment']);
     }
 
+    public function test_pdf_documents_follow_the_interface_language(): void
+    {
+        $settlement = $this->service()->createDraftForActor($this->actor, $this->employee, [
+            'termination_date' => '2026-11-20',
+            'reason' => FinalSettlement::REASON_DISMISSAL,
+        ]);
+        $payroll = Payroll::query()->create([
+            'company_id' => $this->employee->company_id,
+            'country_id' => $this->employee->country_id,
+            'employee_id' => $this->employee->id,
+            'period' => '2026-10',
+            'period_start' => '2026-10-01',
+            'period_end' => '2026-10-31',
+            'base_salary' => 2_600_000,
+            'gross' => 2_800_000,
+            'taxable' => 2_600_000,
+            'net' => 2_240_000,
+            'currency' => 'CDF',
+            'status' => Payroll::STATUS_DRAFT,
+        ]);
+
+        // Sans en-tête : français.
+        $this->assertSame('fr', \App\Http\Middleware\SetRequestLocale::resolve(null));
+        $this->assertSame('fr', \App\Http\Middleware\SetRequestLocale::resolve('de-DE,de;q=0.9'));
+        $this->assertSame('en', \App\Http\Middleware\SetRequestLocale::resolve('en-US,en;q=0.9,fr;q=0.8'));
+
+        $html = view('payslips.bulletin', ['b' => app(PayslipPdfService::class)->build($payroll)])->render();
+        $this->assertStringContainsString('Fiche de paie', $html);
+        $this->assertStringContainsString('SALAIRE BRUT', $html);
+
+        app()->setLocale('en');
+        $bulletin = app(PayslipPdfService::class)->build($payroll->fresh());
+        $html = view('payslips.bulletin', ['b' => $bulletin])->render();
+        $this->assertStringContainsString('<html lang="en">', $html);
+        $this->assertStringContainsString('Payslip', $html);
+        $this->assertStringContainsString('GROSS SALARY', $html);
+        $this->assertStringContainsString('Net pay', $html);
+        $this->assertStringNotContainsString('Fiche de paie', $html);
+        $this->assertSame('October 2026', $bulletin['period_month']);
+
+        $data = app(FinalSettlementPdfService::class)->build($settlement->fresh());
+        $this->assertSame('DRAFT', $data['watermark']);
+        $this->assertSame('Dismissal', $data['reason']);
+        $this->assertSame('Payment in lieu of notice', $data['rows'][0]['label']);
+        $html = view('final-settlements.receipt', ['s' => $data])->render();
+        $this->assertStringContainsString('FINAL SETTLEMENT STATEMENT', $html);
+        $this->assertStringContainsString('I, the undersigned <strong>', $html);
+        app()->setLocale('fr');
+
+        // Par l'API : l'en-tête X-Locale choisit la langue du PDF ; Accept-Language du navigateur est ignoré.
+        $this->actingAs($this->actor, 'sanctum')
+            ->withHeader('Accept-Language', 'en-US,en;q=0.9')
+            ->get("/api/v1/final-settlements/{$settlement->id}/pdf")
+            ->assertOk();
+        $this->assertSame('fr', app()->getLocale());
+        $this->actingAs($this->actor, 'sanctum')
+            ->withHeader('X-Locale', 'en')
+            ->get("/api/v1/final-settlements/{$settlement->id}/pdf")
+            ->assertOk();
+        $this->assertSame('en', app()->getLocale());
+    }
+
     public function test_reference_salary_ignores_incomplete_months_and_the_exit_month(): void
     {
         // Mois complets : brut 3 120 000 (> contrat 2 600 000) → historique retenu.

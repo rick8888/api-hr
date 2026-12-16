@@ -199,7 +199,9 @@ final class PayrollAnnualSummaryService
             $this->accumulate($row, $payroll, $employeeTaxes, $employerTaxes);
             $this->accumulate($total, $payroll, $employeeTaxes, $employerTaxes);
             $month = (int) substr((string) $payroll->period, 5, 2);
-            $row['label'] = ucfirst(self::MONTHS[$month - 1]).' '.$year;
+            $row['label'] = app()->getLocale() === 'fr'
+                ? ucfirst(self::MONTHS[$month - 1]).' '.$year
+                : \Illuminate\Support\Carbon::create($year, $month, 1)->locale(app()->getLocale())->translatedFormat('F Y');
             $rows[] = $this->round($row);
         }
 

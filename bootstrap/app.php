@@ -30,6 +30,9 @@ return Application::configure(basePath: dirname(__DIR__))
             $middleware->statefulApi();
         }
 
+        // Langue des PDF et libellés : celle de l'interface (en-tête X-Locale), français par défaut.
+        $middleware->api(prepend: [\App\Http\Middleware\SetRequestLocale::class]);
+
         $middleware->alias([
             'permission' => \App\Http\Middleware\EnsurePermission::class,
             'company.active' => \App\Http\Middleware\EnsureCompanyIsActive::class,

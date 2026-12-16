@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="{{ str_replace('_', '-', app()->getLocale()) }}">
 <head>
     <meta charset="utf-8">
     <title>{{ $payslip['code'] ?? 'Payslip' }}</title>
@@ -16,28 +16,28 @@
     </style>
 </head>
 <body>
-    <h1>Payslip {{ $payslip['code'] ?? '' }}</h1>
+    <h1>{{ __('Fiche de paie') }} {{ $payslip['code'] ?? '' }}</h1>
     <table class="meta">
         <tr>
-            <td><strong>Period:</strong> {{ $payslip['period_label'] ?? '—' }}</td>
-            <td><strong>Status:</strong> {{ $payslip['status'] ?? '—' }}</td>
+            <td><strong>{{ __('Période :') }}</strong> {{ $payslip['period_label'] ?? '—' }}</td>
+            <td><strong>{{ __('Statut :') }}</strong> {{ $payslip['status'] ?? '—' }}</td>
         </tr>
         <tr>
-            <td><strong>Employee:</strong> {{ $payslip['employee']['name'] ?? '—' }}</td>
-            <td><strong>Department:</strong> {{ $payslip['employee']['department'] ?? '—' }}</td>
+            <td><strong>{{ __('Salarié :') }}</strong> {{ $payslip['employee']['name'] ?? '—' }}</td>
+            <td><strong>{{ __('Département :') }}</strong> {{ $payslip['employee']['department'] ?? '—' }}</td>
         </tr>
         <tr>
-            <td><strong>Designation:</strong> {{ $payslip['employee']['designation'] ?? '—' }}</td>
-            <td><strong>Currency:</strong> {{ $payslip['currency'] ?? 'USD' }}</td>
+            <td><strong>{{ __('Poste :') }}</strong> {{ $payslip['employee']['designation'] ?? '—' }}</td>
+            <td><strong>{{ __('Devise :') }}</strong> {{ $payslip['currency'] ?? 'USD' }}</td>
         </tr>
     </table>
 
-    <h2>Earnings</h2>
+    <h2>{{ __('Gains') }}</h2>
     <table>
         <thead>
             <tr>
-                <th>Label</th>
-                <th class="right">Amount</th>
+                <th>{{ __('Libellé') }}</th>
+                <th class="right">{{ __('Montant') }}</th>
             </tr>
         </thead>
         <tbody>
@@ -48,27 +48,27 @@
                 </tr>
             @empty
                 <tr>
-                    <td>Basic Salary</td>
+                    <td>{{ __('Salaire de base') }}</td>
                     <td class="right">{{ number_format((float) ($payslip['basic_salary'] ?? 0), 2) }}</td>
                 </tr>
                 <tr>
-                    <td>Allowances &amp; Benefits</td>
+                    <td>{{ __('Primes et avantages') }}</td>
                     <td class="right">{{ number_format((float) ($payslip['allowances'] ?? 0), 2) }}</td>
                 </tr>
             @endforelse
             <tr>
-                <td><strong>Total Earnings</strong></td>
+                <td><strong>{{ __('Total des gains') }}</strong></td>
                 <td class="right"><strong>{{ number_format((float) ($payslip['total_earnings'] ?? 0), 2) }}</strong></td>
             </tr>
         </tbody>
     </table>
 
-    <h2>Deductions</h2>
+    <h2>{{ __('Retenues') }}</h2>
     <table>
         <thead>
             <tr>
-                <th>Label</th>
-                <th class="right">Amount</th>
+                <th>{{ __('Libellé') }}</th>
+                <th class="right">{{ __('Montant') }}</th>
             </tr>
         </thead>
         <tbody>
@@ -79,16 +79,16 @@
                 </tr>
             @empty
                 <tr>
-                    <td colspan="2">No detail lines</td>
+                    <td colspan="2">{{ __('Aucun détail') }}</td>
                 </tr>
             @endforelse
             <tr>
-                <td><strong>Total Deductions</strong></td>
+                <td><strong>{{ __('Total des retenues') }}</strong></td>
                 <td class="right"><strong>{{ number_format((float) ($payslip['deductions'] ?? 0), 2) }}</strong></td>
             </tr>
         </tbody>
     </table>
 
-    <p class="net">Net Salary: {{ number_format((float) ($payslip['net_salary'] ?? 0), 2) }} {{ $payslip['currency'] ?? '' }}</p>
+    <p class="net">{{ __('Salaire net :') }} {{ number_format((float) ($payslip['net_salary'] ?? 0), 2) }} {{ $payslip['currency'] ?? '' }}</p>
 </body>
 </html>

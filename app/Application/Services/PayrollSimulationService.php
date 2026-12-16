@@ -127,8 +127,8 @@ final class PayrollSimulationService
             'summary' => $summary,
             'lines' => array_map(fn ($l) => $l->toArray(), $result->lines),
             'notes' => [
-                'Simulation indicative sur un mois complet, avec la configuration de paie actuelle de la société.',
-                'Paramètres légaux RDC [À VALIDER] : barème IPR, CNSS, INPP, ONEM, IERE.',
+                __('Simulation indicative sur un mois complet, avec la configuration de paie actuelle de la société.'),
+                __('Paramètres légaux RDC [À VALIDER] : barème IPR, CNSS, INPP, ONEM, IERE.'),
             ],
         ];
     }
@@ -171,7 +171,7 @@ final class PayrollSimulationService
             'seniority_years' => (float) ($input['seniority_years'] ?? 0),
             'is_expatriate' => (bool) ($input['is_expatriate'] ?? false),
             'show_employer_cost' => (bool) ($input['show_employer_cost'] ?? false),
-            'period_label' => Carbon::createFromFormat('Y-m-d', $result['period'].'-01')->locale('fr')->translatedFormat('F Y'),
+            'period_label' => Carbon::createFromFormat('Y-m-d', $result['period'].'-01')->locale(app()->getLocale())->translatedFormat('F Y'),
             'issued_at' => now()->format('d/m/Y'),
             'filename' => rtrim('simulation-salaire-'.Str::slug($candidate), '-').'-'.$result['period'],
         ];

@@ -7,10 +7,10 @@
     $employer = array_filter($lines, fn ($l) => $l['kind'] === 'tax_employer');
 @endphp
 <!DOCTYPE html>
-<html lang="fr">
+<html lang="{{ str_replace('_', '-', app()->getLocale()) }}">
 <head>
     <meta charset="utf-8">
-    <title>Simulation de salaire</title>
+    <title>{{ __('Simulation de salaire') }}</title>
     <style>
         @@page { margin: 14mm 14mm 16mm 14mm; }
         body { font-family: DejaVu Sans, sans-serif; font-size: 9pt; color: #111; line-height: 1.4; }
@@ -41,34 +41,34 @@
                 <p class="co-name">{{ $s['company']['name'] }}</p>
                 @if($s['company']['address'])<p class="muted">{{ $s['company']['address'] }}</p>@endif
             </td>
-            <td class="num"><p class="muted">Établie le {{ $s['issued_at'] }}</p></td>
+            <td class="num"><p class="muted">{{ __('Établie le') }} {{ $s['issued_at'] }}</p></td>
         </tr>
     </table>
 
-    <h1>Simulation de salaire</h1>
-    <p class="muted">Pour un mois complet, sur la base de la paie de {{ $s['period_label'] }}.</p>
+    <h1>{{ __('Simulation de salaire') }}</h1>
+    <p class="muted">{{ __('Pour un mois complet, sur la base de la paie de :period.', ['period' => $s['period_label']]) }}</p>
 
-    <h2>Hypothèses</h2>
+    <h2>{{ __('Hypothèses') }}</h2>
     <table class="kv">
-        @if($s['candidate_name'])<tr><td class="k">Nom</td><td><strong>{{ $s['candidate_name'] }}</strong></td></tr>@endif
-        @if($s['job_title'])<tr><td class="k">Poste</td><td>{{ $s['job_title'] }}</td></tr>@endif
-        <tr><td class="k">Personnes à charge</td><td>{{ $s['dependents'] }}</td></tr>
-        @if($s['seniority_years'] > 0)<tr><td class="k">Ancienneté</td><td>{{ str_replace('.', ',', (string) $s['seniority_years']) }} an(s)</td></tr>@endif
-        @if($s['is_expatriate'])<tr><td class="k">Statut</td><td>Personnel expatrié</td></tr>@endif
-        @if($contract !== $fiscal)<tr><td class="k">Taux de change</td><td>1 {{ $contract }} = {{ $fmt($s['exchange_rate']) }} {{ $fiscal }}</td></tr>@endif
+        @if($s['candidate_name'])<tr><td class="k">{{ __('Nom') }}</td><td><strong>{{ $s['candidate_name'] }}</strong></td></tr>@endif
+        @if($s['job_title'])<tr><td class="k">{{ __('Poste') }}</td><td>{{ $s['job_title'] }}</td></tr>@endif
+        <tr><td class="k">{{ __('Personnes à charge') }}</td><td>{{ $s['dependents'] }}</td></tr>
+        @if($s['seniority_years'] > 0)<tr><td class="k">{{ __('Ancienneté') }}</td><td>{{ str_replace('.', ',', (string) $s['seniority_years']) }} {{ __('an(s)') }}</td></tr>@endif
+        @if($s['is_expatriate'])<tr><td class="k">{{ __('Statut') }}</td><td>{{ __('Personnel expatrié') }}</td></tr>@endif
+        @if($contract !== $fiscal)<tr><td class="k">{{ __('Taux de change') }}</td><td>1 {{ $contract }} = {{ $fmt($s['exchange_rate']) }} {{ $fiscal }}</td></tr>@endif
     </table>
 
     <table class="key" style="margin-top:12px;">
         <tr>
-            <td><div class="label">Salaire de base</div><div class="value">{{ $fmt($s['base_salary']) }} {{ $contract }}</div></td>
-            <td><div class="label">Salaire brut</div><div class="value">{{ $fmt($s['gross_contract']) }} {{ $contract }}</div></td>
-            <td class="main"><div class="label">Net à payer</div><div class="value">{{ $fmt($s['net_payment']) }} {{ $contract }}</div></td>
+            <td><div class="label">{{ __('Salaire de base') }}</div><div class="value">{{ $fmt($s['base_salary']) }} {{ $contract }}</div></td>
+            <td><div class="label">{{ __('Salaire brut') }}</div><div class="value">{{ $fmt($s['gross_contract']) }} {{ $contract }}</div></td>
+            <td class="main"><div class="label">{{ __('Net à payer') }}</div><div class="value">{{ $fmt($s['net_payment']) }} {{ $contract }}</div></td>
         </tr>
     </table>
 
-    <h2>Détail du salaire ({{ $fiscal }})</h2>
+    <h2>{{ __('Détail du salaire') }} ({{ $fiscal }})</h2>
     <table class="grid">
-        <thead><tr><th>Rubrique</th><th class="num">Gain</th><th class="num">Retenue</th></tr></thead>
+        <thead><tr><th>{{ __('Rubrique') }}</th><th class="num">{{ __('Gain') }}</th><th class="num">{{ __('Retenue') }}</th></tr></thead>
         <tbody>
             @foreach($salary as $line)
                 <tr>
@@ -77,25 +77,25 @@
                     <td class="num">{{ $line['type'] === 'deduction' ? $fmt($line['amount']) : '' }}</td>
                 </tr>
             @endforeach
-            <tr class="total"><td>Net</td><td class="num" colspan="2">{{ $fmt($s['summary']['net']) }}</td></tr>
+            <tr class="total"><td>{{ __('Net') }}</td><td class="num" colspan="2">{{ $fmt($s['summary']['net']) }}</td></tr>
         </tbody>
     </table>
 
     @if($s['show_employer_cost'])
-        <h2>Coût pour l'employeur ({{ $fiscal }})</h2>
+        <h2>{{ __('Coût pour l\'employeur') }} ({{ $fiscal }})</h2>
         <table class="grid">
             <tbody>
-                <tr><td>Salaire brut</td><td class="num">{{ $fmt($s['summary']['gross']) }}</td></tr>
+                <tr><td>{{ __('Salaire brut') }}</td><td class="num">{{ $fmt($s['summary']['gross']) }}</td></tr>
                 @foreach($employer as $line)
                     <tr><td>{{ $line['label'] }}</td><td class="num">{{ $fmt($line['amount']) }}</td></tr>
                 @endforeach
-                <tr class="total"><td>Coût total mensuel</td><td class="num">{{ $fmt($s['employer_cost']) }}</td></tr>
+                <tr class="total"><td>{{ __('Coût total mensuel') }}</td><td class="num">{{ $fmt($s['employer_cost']) }}</td></tr>
             </tbody>
         </table>
     @endif
 
     <div class="foot">
-        Document indicatif, sans valeur contractuelle : les montants définitifs sont ceux du contrat et des bulletins de paie.
+        {{ __('Document indicatif, sans valeur contractuelle : les montants définitifs sont ceux du contrat et des bulletins de paie.') }}
         @foreach($s['notes'] as $note)<br>{{ $note }}@endforeach
     </div>
 </body>

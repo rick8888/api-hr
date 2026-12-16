@@ -67,7 +67,7 @@ final class FinalSettlementPdfService
         $rows = array_values(array_filter([
             $this->row(
                 'Indemnité compensatrice de préavis',
-                $settlement->notice_worked ? 'Préavis exécuté' : $this->days((float) $settlement->notice_days).' × '.$this->money($dailyRate, $currency),
+                $settlement->notice_worked ? __('Préavis exécuté') : $this->days((float) $settlement->notice_days).' × '.$this->money($dailyRate, $currency),
                 (float) $settlement->notice_indemnity,
                 $currency,
             ),
@@ -89,7 +89,7 @@ final class FinalSettlementPdfService
                 $employee?->matricule ?: $settlement->employee_id,
                 $settlement->termination_date?->format('Ymd') ?? $settlement->id,
             )),
-            'watermark' => self::STATUS_WATERMARKS[$settlement->status] ?? null,
+            'watermark' => isset(self::STATUS_WATERMARKS[$settlement->status]) ? __(self::STATUS_WATERMARKS[$settlement->status]) : null,
             'company' => [
                 'name' => (string) ($company?->legal_name ?: $company?->name ?: ''),
                 'address' => (string) ($company?->address ?? ''),
@@ -106,7 +106,7 @@ final class FinalSettlementPdfService
                 'hired_at' => $employee?->hired_at?->format('d/m/Y') ?? '—',
             ],
             'termination_date' => $settlement->termination_date?->format('d/m/Y') ?? '—',
-            'reason' => self::REASON_LABELS[$settlement->reason] ?? (string) $settlement->reason,
+            'reason' => __(self::REASON_LABELS[$settlement->reason] ?? (string) $settlement->reason),
             'seniority' => $this->seniority((float) $settlement->seniority_years),
             'reference_salary' => $this->money((float) $settlement->average_monthly_salary, $currency),
             'reference_source' => $this->referenceSource($details),
@@ -139,7 +139,7 @@ final class FinalSettlementPdfService
             return null;
         }
 
-        return ['label' => $label, 'basis' => $basis, 'amount' => $this->money($amount, $currency)];
+        return ['label' => __($label), 'basis' => $basis, 'amount' => $this->money($amount, $currency)];
     }
 
     /** @param array<string, mixed> $details */
@@ -149,8 +149,8 @@ final class FinalSettlementPdfService
         $months = count((array) ($breakdown['history_months'] ?? []));
 
         return match ($details['salary_reference_source'] ?? null) {
-            'payroll_history' => "Moyenne des {$months} dernier(s) mois complets",
-            'contract_base' => 'Salaire de base contractuel',
+            'payroll_history' => __('Moyenne des :months dernier(s) mois complets', ['months' => $months]),
+            'contract_base' => __('Salaire de base contractuel'),
             default => '',
         };
     }
@@ -176,12 +176,20 @@ final class FinalSettlementPdfService
             $months = 0;
         }
 
-        return trim(($whole > 0 ? $whole.' an'.($whole > 1 ? 's' : '') : '').($months > 0 ? ' '.$months.' mois' : '')) ?: 'moins d’un mois';
+        $parts = [];
+        if ($whole > 0) {
+            $parts[] = trans_choice(':count an|:count ans', $whole, ['count' => $whole]);
+        }
+        if ($months > 0) {
+            $parts[] = __(':count mois', ['count' => $months]);
+        }
+
+        return $parts === [] ? __('moins d’un mois') : implode(' ', $parts);
     }
 
     private function days(float $days): string
     {
-        return rtrim(rtrim(number_format($days, 2, ',', ' '), '0'), ',').' j';
+        return rtrim(rtrim(number_format($days, 2, ',', ' '), '0'), ',').' '.__('j');
     }
 
     private function money(float $amount, string $currency): string

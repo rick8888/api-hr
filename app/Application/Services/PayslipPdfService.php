@@ -188,7 +188,7 @@ final class PayslipPdfService
                 'ytd' => $this->hoursLabel((float) ($ytd['hours'] ?? $hours)),
                 'overtime' => $this->hoursLabel($this->overtimeHours($payroll)),
             ],
-            'period_month' => $periodStart?->locale('fr')->translatedFormat('F Y') ?: (string) $payroll->period,
+            'period_month' => $periodStart?->locale(app()->getLocale())->translatedFormat('F Y') ?: (string) $payroll->period,
             'cumul' => [
                 'gross' => $this->money((float) ($ytd['gross'] ?? $gross), $currency),
                 'taxable' => $this->money((float) ($ytd['taxable'] ?? (float) $payroll->taxable), $currency),
@@ -253,9 +253,9 @@ final class PayslipPdfService
             'address_lines' => $this->splitAddress((string) ($company?->address ?? '')),
             'id_label' => $isFr ? 'Siret' : self::LEGAL_LABELS[$countryCode]['id'] ?? 'ICE',
             'id_number' => $idNumber,
-            'naf_label' => $isFr ? 'Code NAF' : self::LEGAL_LABELS[$countryCode]['registry'] ?? 'RC',
+            'naf_label' => $isFr ? __('Code NAF') : self::LEGAL_LABELS[$countryCode]['registry'] ?? 'RC',
             'naf' => $naf,
-            'org_label' => $isFr ? 'Urssaf' : 'N° CNSS',
+            'org_label' => $isFr ? 'Urssaf' : __('N° CNSS'),
             'org' => $org,
             'convention' => $convention,
             'logo_src' => $this->logoSrc($legal['logo'] ?? $settings['logo'] ?? null),
@@ -365,17 +365,17 @@ final class PayslipPdfService
 
         if ($presence !== []) {
             $rows[] = $this->groupRow('PRÉSENCE / ABSENCES / CONGÉS');
-            $rows[] = $this->dataRow('Jours ouvrés', $presence['working_days_label'].' j', '', '', '', '');
-            $rows[] = $this->dataRow('Jours travaillés', $presence['days_worked_label'].' j', '', '', '', '');
+            $rows[] = $this->dataRow('Jours ouvrés', $presence['working_days_label'].' '.__('j'), '', '', '', '');
+            $rows[] = $this->dataRow('Jours travaillés', $presence['days_worked_label'].' '.__('j'), '', '', '', '');
             // Lignes à zéro masquées pour tenir le bulletin sur une page A4.
             if ((float) $presence['leave_days'] > 0) {
-                $rows[] = $this->dataRow('Congés payés', $presence['leave_days_label'].' j', '', '', '', '');
+                $rows[] = $this->dataRow('Congés payés', $presence['leave_days_label'].' '.__('j'), '', '', '', '');
             }
             if ($presence['has_absence_breakdown']) {
                 if ((float) $presence['recorded_absent_days'] > 0) {
                     $rows[] = $this->dataRow(
                         'Absences pointées',
-                        $this->number($presence['recorded_absent_days']).' j',
+                        $this->number($presence['recorded_absent_days']).' '.__('j'),
                         '',
                         '',
                         '',
@@ -385,7 +385,7 @@ final class PayslipPdfService
                 if ((float) $presence['no_show_days'] > 0) {
                     $rows[] = $this->dataRow(
                         'Jours sans pointage',
-                        $this->number($presence['no_show_days']).' j',
+                        $this->number($presence['no_show_days']).' '.__('j'),
                         '',
                         '',
                         '',
@@ -395,7 +395,7 @@ final class PayslipPdfService
                 if ($presence['pending_attendance_days'] > 0) {
                     $rows[] = $this->dataRow(
                         'Présences à venir',
-                        $this->number($presence['pending_attendance_days']).' j',
+                        $this->number($presence['pending_attendance_days']).' '.__('j'),
                         '',
                         '',
                         '',
@@ -403,12 +403,12 @@ final class PayslipPdfService
                     );
                 }
             } else {
-                $rows[] = $this->dataRow('Absences / non pointés', $presence['absent_days_label'].' j', '', '', '', '');
+                $rows[] = $this->dataRow('Absences / non pointés', $presence['absent_days_label'].' '.__('j'), '', '', '', '');
             }
             if ((float) ($presence['unpaid_leave_days'] ?? 0) > 0) {
-                $rows[] = $this->dataRow('Congés sans solde', $presence['unpaid_leave_days_label'].' j', '', '', '', '');
+                $rows[] = $this->dataRow('Congés sans solde', $presence['unpaid_leave_days_label'].' '.__('j'), '', '', '', '');
             }
-            $rows[] = $this->dataRow('Jours payés', $presence['payable_days_label'].' j', '', '', '', '', true);
+            $rows[] = $this->dataRow('Jours payés', $presence['payable_days_label'].' '.__('j'), '', '', '', '', true);
             $rows[] = $this->dataRow(
                 'Salaire contractuel',
                 $presence['contractual_salary_label'],
@@ -419,9 +419,9 @@ final class PayslipPdfService
             );
         }
 
-        $baseLabel = 'SALAIRE DE BASE';
+        $baseLabel = __('SALAIRE DE BASE');
         if (! empty($presence['payable_days_label']) && ! empty($presence['working_days_label'])) {
-            $baseLabel .= ' ('.$presence['payable_days_label'].' / '.$presence['working_days_label'].' j)';
+            $baseLabel .= ' ('.$presence['payable_days_label'].' / '.$presence['working_days_label'].' '.__('j').')';
         } elseif ($hourly !== null) {
             $baseLabel .= ' ('.$this->number($hourly).$this->symbol($currency).'/h)';
         }
@@ -619,11 +619,11 @@ final class PayslipPdfService
         $rate = (float) $line->rate;
         $rateLabel = $rate > 0
             ? $this->rateLabel($rate)
-            : 'Barème';
+            : __('Barème');
 
         return [
             'code' => (string) $line->code,
-            'label' => (string) ($line->label ?: 'Impôt sur le revenu'),
+            'label' => (string) ($line->label ?: __('Impôt sur le revenu')),
             'base' => (float) $line->base_amount,
             'amount' => abs((float) $line->amount),
             'rate_label' => $rateLabel,
@@ -872,7 +872,7 @@ final class PayslipPdfService
     ): array {
         return [
             'type' => 'line',
-            'label' => $label,
+            'label' => __($label),
             'base' => $base,
             'employee_rate' => $empRate,
             'employee_amount' => $empAmt,
@@ -888,7 +888,7 @@ final class PayslipPdfService
     {
         return [
             'type' => 'group',
-            'label' => $label,
+            'label' => __($label),
             'base' => '',
             'employee_rate' => '',
             'employee_amount' => '',
