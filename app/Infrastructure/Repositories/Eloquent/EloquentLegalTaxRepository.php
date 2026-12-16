@@ -14,7 +14,7 @@ final class EloquentLegalTaxRepository implements LegalTaxRepositoryInterface
     public function paginate(int $perPage = 15, ?int $countryId = null): LengthAwarePaginator
     {
         return LegalTax::query()
-            ->with(['brackets', 'country'])
+            ->with(['brackets', 'country', 'versions'])
             ->when($countryId, fn ($q) => $q->where('country_id', $countryId))
             ->orderBy('country_id')
             ->orderBy('sequence')

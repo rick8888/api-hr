@@ -155,6 +155,30 @@ final class PayrollAccountingExportTest extends TestCase
         $this->assertSame([], $this->company->fresh()->settings['accounting']);
     }
 
+    public function test_platform_dated_plan_applies_from_its_month(): void
+    {
+        $url = '/api/v1/country-rules/cd/accounting';
+        $this->actingAs($this->admin, 'sanctum');
+        $plan = $this->getJson($url)->assertOk()->assertJsonPath('data.name', 'SYSCOHADA')->json('data.file_default');
+
+        $broken = $plan;
+        $broken['default_earning_account'] = 'inexistant';
+        $this->postJson($url, ['effective_from' => '2026-11-01', 'payload' => $broken])
+            ->assertUnprocessable()
+            ->assertJsonPath('message', 'Comptes inconnus du plan : inexistant.');
+
+        $plan['accounts']['personnel_payable']['number'] = '42210000';
+        $this->postJson($url, ['effective_from' => '2026-11-01', 'payload' => $plan, 'legal_reference' => 'Note expert-comptable'])
+            ->assertCreated()
+            ->assertJsonPath('data.versions.0.effective_from', '2026-11-01');
+
+        $service = app(PayrollAccountingExportService::class);
+        $this->assertEqualsWithDelta(1_000_000.0, $this->credit($service->build($this->company->fresh('country'), '2026-11'), '42210000', 'LM-001'), 0.001);
+        // Une version déjà en vigueur ne se supprime pas.
+        $id = $this->getJson($url)->json('data.versions.0.id');
+        $this->deleteJson("{$url}/{$id}")->assertUnprocessable();
+    }
+
     public function test_csv_download_and_api_preview(): void
     {
         $this->actingAs($this->admin, 'sanctum')

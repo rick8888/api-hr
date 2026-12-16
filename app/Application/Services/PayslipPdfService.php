@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Application\Services;
 
+use App\Application\Services\Tax\LegalTaxVersionResolver;
 use App\Domain\Company\Models\Company;
 use App\Domain\Employee\Models\Employee;
 use App\Domain\Leave\Models\LeaveBalance;
@@ -814,15 +815,18 @@ final class PayslipPdfService
             return null;
         }
 
-        $ceiling = LegalTax::query()
+        // Plafond en vigueur pour le mois du bulletin (version datée, 3.2).
+        $date = optional($payroll->period_end)->toDateString() ?? $payroll->period.'-28';
+        $versions = new LegalTaxVersionResolver();
+        $tax = LegalTax::query()
             ->where('country_id', $countryId)
             ->where('is_active', true)
-            ->whereNotNull('ceiling')
-            ->where('ceiling', '>', 0)
             ->orderBy('sequence')
-            ->value('ceiling');
+            ->get()
+            ->map(fn (LegalTax $t) => $versions->resolve($t, $date))
+            ->first(fn (LegalTax $t) => $t->ceiling !== null && (float) $t->ceiling > 0);
 
-        return $ceiling !== null ? (float) $ceiling : null;
+        return $tax !== null ? (float) $tax->ceiling : null;
     }
 
     private function logoSrc(mixed $logo): ?string

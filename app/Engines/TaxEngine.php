@@ -9,6 +9,7 @@ use App\Application\DTO\Payroll\PayrollLineDTO;
 use App\Application\DTO\Payroll\PayrollResult;
 use App\Application\Services\PayrollSettingsService;
 use App\Application\Services\StatutoryComponentSyncService;
+use App\Application\Services\Tax\LegalTaxVersionResolver;
 use App\Domain\Payroll\Models\PayrollLine;
 use App\Domain\Tax\Models\LegalTax;
 use App\Engines\Exceptions\PayrollException;
@@ -30,8 +31,10 @@ use App\Engines\Exceptions\PayrollException;
  */
 final class TaxEngine
 {
-    public function __construct(private readonly FormulaEngine $formula)
-    {
+    public function __construct(
+        private readonly FormulaEngine $formula,
+        private readonly LegalTaxVersionResolver $versions = new LegalTaxVersionResolver(),
+    ) {
     }
 
     /**
@@ -84,7 +87,7 @@ final class TaxEngine
             ->where(function ($q) use ($context) {
                 $q->whereNull('effective_to')->orWhere('effective_to', '>=', $context->periodStart);
             })
-            ->with(['brackets'])
+            ->with(['brackets', 'versions'])
             ->orderBy('sequence')
             ->get();
     }
@@ -113,6 +116,9 @@ final class TaxEngine
 
     private function applyTax(PayrollContext $context, PayrollResult $result, LegalTax $tax): void
     {
+        // Paramètres en vigueur pour le mois calculé (version datée, 3.2).
+        $tax = $this->versions->resolve($tax, $context->periodEnd);
+
         // Condition d'application (ex. IERE : « IS_EXPAT », INPP : « HEADCOUNT > 0 »).
         $condition = trim((string) ($tax->applies_if ?? ''));
         if ($condition !== '' && $this->formula->evaluate($condition, $result->variables) == 0.0) {
@@ -412,6 +418,11 @@ final class TaxEngine
             'progressive_adjustment_formula' => $tax->isProgressive() ? $tax->formula : null,
             'effective_from' => optional($tax->effective_from)->toDateString(),
             'effective_to' => optional($tax->effective_to)->toDateString(),
+            'version' => $tax->relationLoaded('appliedVersion') ? [
+                'id' => $tax->appliedVersion->id,
+                'effective_from' => $tax->appliedVersion->effective_from->toDateString(),
+                'legal_reference' => $tax->appliedVersion->legal_reference,
+            ] : null,
             'brackets' => $tax->brackets->map(fn ($bracket) => [
                 'min_amount' => (float) $bracket->min_amount,
                 'max_amount' => $bracket->max_amount !== null ? (float) $bracket->max_amount : null,

@@ -114,6 +114,38 @@ final class FinalSettlementTest extends TestCase
         $this->assertSame('2026-11', $preview['payroll_period']);
     }
 
+    public function test_platform_dated_termination_rules_apply_from_their_date(): void
+    {
+        $url = '/api/v1/country-rules/CD/termination';
+        $this->actingAs($this->actor, 'sanctum');
+        $rules = $this->getJson($url)->assertOk()->assertJsonPath('data.file_is_current', true)->json('data.file_default');
+
+        $this->postJson($url, ['effective_from' => '2026-11-01', 'payload' => ['notice_days_formula' => '14 +'] + $rules])->assertUnprocessable();
+        $this->postJson($url, ['effective_from' => '2026-11-01', 'payload' => ['notice_applies_to' => ['firing']] + $rules])
+            ->assertUnprocessable()
+            ->assertJsonPath('message', 'Motif de rupture inconnu : firing.');
+        $this->postJson($url, [
+            'effective_from' => '2026-11-01',
+            'payload' => ['notice_days_formula' => '10 + 5 * FLOOR(SENIORITY_YEARS)'] + $rules,
+            'legal_reference' => 'Avis du cabinet',
+        ])->assertCreated()->assertJsonPath('data.file_is_current', false);
+
+        $input = ['reason' => FinalSettlement::REASON_DISMISSAL, 'notice_worked' => false];
+        // Sortie en novembre : nouvelle règle (10 + 5 × 5 = 35 jours) ; en octobre : règle du fichier (49 jours).
+        $this->assertEqualsWithDelta(35.0, $this->service()->compute($this->employee, $input + ['termination_date' => '2026-11-20'])['notice_days'], 0.001);
+        $this->assertEqualsWithDelta(49.0, $this->service()->compute($this->employee, $input + ['termination_date' => '2026-10-20'])['notice_days'], 0.001);
+
+        // Version future : supprimable ; version en vigueur : non.
+        $future = $this->postJson($url, ['effective_from' => '2099-01-01', 'payload' => $rules])->assertCreated()->json('data.versions.0');
+        $this->assertTrue($future['is_future']);
+        $this->deleteJson("{$url}/{$future['id']}")->assertOk()->assertJsonCount(1, 'data.versions');
+        $current = $this->getJson($url)->json('data.versions.0.id');
+        $this->deleteJson("{$url}/{$current}")->assertUnprocessable();
+
+        $admin = User::query()->create(['name' => 'RH', 'email' => 'rh2@matadi.test', 'password' => 'secret-password', 'role' => 'admin', 'company_id' => $this->employee->company_id]);
+        $this->actingAs($admin, 'sanctum')->getJson($url)->assertForbidden();
+    }
+
     public function test_resignation_or_worked_notice_gives_no_notice_indemnity(): void
     {
         foreach ([

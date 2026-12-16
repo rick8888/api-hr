@@ -146,6 +146,24 @@ final class PayrollEngineManualCalcTaxTest extends TestCase
             $table->timestamps();
         });
 
+        Schema::create('legal_tax_versions', function (Blueprint $table): void {
+            $table->id();
+            $table->unsignedBigInteger('legal_tax_id');
+            $table->date('effective_from');
+            $table->decimal('employer_rate', 8, 4)->default(0);
+            $table->decimal('employee_rate', 8, 4)->default(0);
+            $table->decimal('ceiling', 18, 2)->nullable();
+            $table->decimal('floor', 18, 2)->nullable();
+            $table->text('formula')->nullable();
+            $table->text('employer_formula')->nullable();
+            $table->string('applies_if')->nullable();
+            $table->json('brackets')->nullable();
+            $table->string('legal_reference')->nullable();
+            $table->text('note')->nullable();
+            $table->unsignedBigInteger('created_by')->nullable();
+            $table->timestamps();
+        });
+
         Schema::create('employee_dependents', function (Blueprint $table): void {
             $table->id();
             $table->unsignedBigInteger('company_id');

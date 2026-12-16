@@ -75,6 +75,12 @@ class LegalTax extends Model
         ];
     }
 
+    /** Versions datées des paramètres de calcul (3.2). */
+    public function versions(): HasMany
+    {
+        return $this->hasMany(LegalTaxVersion::class)->orderBy('effective_from');
+    }
+
     public function country(): BelongsTo
     {
         return $this->belongsTo(Country::class);

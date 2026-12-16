@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Application\Services;
 
+use App\Application\Services\Tax\LegalTaxVersionResolver;
 use App\Domain\Compliance\Models\ComplianceObligation;
 use App\Domain\Compliance\Models\Declaration;
 use App\Domain\Company\Models\Company;
@@ -80,6 +81,7 @@ final class ComplianceDeclarationReportService
                 $query->whereNull('effective_to')->orWhere('effective_to', '>=', $periodStart);
             })
             ->get()
+            ->map(fn (LegalTax $tax) => (new LegalTaxVersionResolver())->resolve($tax, $periodEnd))
             ->keyBy(fn (LegalTax $tax) => strtoupper($tax->code));
         $manualMode = PayrollSettingsService::statutoryModeForCompany($company)
             === StatutoryComponentSyncService::MODE_MANUAL;

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Application\Services;
 
+use App\Domain\Platform\Models\CountryRuleSet;
 use App\Application\Services\Payroll\PayrollFactsProvider;
 use App\Domain\Employee\Models\Employee;
 use App\Domain\Payroll\Models\EmployeeSalaryStructure;
@@ -31,8 +32,6 @@ use Illuminate\Support\Facades\DB;
  */
 final class FinalSettlementService
 {
-    private const RULES_PATH = 'data/termination-rules.json';
-
     private const DEFAULT_WORKING_DAYS_PER_MONTH = 26;
 
     private const MODIFIER_LABELS = [
@@ -47,6 +46,7 @@ final class FinalSettlementService
         private readonly LeaveBalanceService $leaveBalances,
         private readonly PayrollFactsProvider $facts,
         private readonly FormulaEngine $formula,
+        private readonly CountryRuleSetService $countryRules,
     ) {}
 
     /**
@@ -59,10 +59,9 @@ final class FinalSettlementService
     {
         $employee->loadMissing(['company.country', 'country']);
         $country = $employee->country ?? $employee->company->country;
-        $rules = $this->rulesFor((string) $country?->code);
-        $warnings = [];
-
         $terminationDate = Carbon::parse((string) $input['termination_date'])->startOfDay();
+        $rules = $this->rulesFor((string) $country?->code, $terminationDate->toDateString());
+        $warnings = [];
         $reason = (string) $input['reason'];
         $noticeWorked = (bool) ($input['notice_worked'] ?? false);
 
@@ -293,20 +292,21 @@ final class FinalSettlementService
         });
     }
 
-    /** @return array<string, mixed>|null */
-    public function rulesFor(string $countryCode): ?array
+    /**
+     * Règles de rupture du pays en vigueur à la date de sortie (version datée
+     * de la plateforme, sinon database/data/termination-rules.json).
+     *
+     * @return array<string, mixed>|null
+     */
+    public function rulesFor(string $countryCode, ?string $date = null): ?array
     {
-        static $all = null;
-        if ($all === null) {
-            $path = database_path(self::RULES_PATH);
-            $all = is_readable($path)
-                ? (array) json_decode((string) file_get_contents($path), true, 512, JSON_THROW_ON_ERROR)
-                : [];
-        }
+        $rules = $this->countryRules->effective(
+            CountryRuleSet::KIND_TERMINATION,
+            $countryCode,
+            $date ?? now()->toDateString(),
+        );
 
-        $rules = $all[strtoupper($countryCode)] ?? null;
-
-        return is_array($rules) ? $rules : null;
+        return $rules[1] ?? null;
     }
 
     /**

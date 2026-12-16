@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Application\Services\Compliance\Exports;
 
+use App\Application\Services\Tax\LegalTaxVersionResolver;
 use App\Application\Services\ComplianceDeclarationReportService;
 use App\Domain\Compliance\Models\ComplianceObligation;
 use App\Domain\Company\Models\Company;
@@ -42,16 +43,19 @@ final class DeclarationExportDatasetBuilder
             ->filter()
             ->values();
 
+        $referenceStart = Carbon::parse($row['reference_period_start'])->startOfMonth();
+        $referenceEnd = Carbon::parse($row['reference_period_end'])->endOfMonth();
+
+        // Plafond en vigueur à la fin de la période déclarée (version datée, 3.2).
+        $versions = new LegalTaxVersionResolver();
         $ceilingByCode = LegalTax::query()
             ->where('country_id', $company->country_id)
             ->whereIn('code', $codes)
             ->get()
+            ->map(fn (LegalTax $tax) => $versions->resolve($tax, $referenceEnd->toDateString()))
             ->mapWithKeys(fn (LegalTax $tax) => [
                 strtoupper($tax->code) => $tax->ceiling !== null ? (float) $tax->ceiling : null,
             ]);
-
-        $referenceStart = Carbon::parse($row['reference_period_start'])->startOfMonth();
-        $referenceEnd = Carbon::parse($row['reference_period_end'])->endOfMonth();
         $payrollPeriods = [];
         for ($cursor = $referenceStart->copy(); $cursor <= $referenceEnd; $cursor->addMonth()) {
             $payrollPeriods[] = $cursor->format('Y-m');

@@ -11,9 +11,12 @@ use App\Domain\Currency\Models\ExchangeRate;
 use App\Domain\Employee\Models\Employee;
 use App\Domain\Employee\Models\EmployeeDependent;
 use App\Domain\Payroll\Models\EmployeeSalaryStructure;
+use App\Domain\Payroll\Models\Payroll;
 use App\Domain\Payroll\Models\SalaryComponent;
 use App\Engines\Exceptions\PayrollException;
 use App\Engines\PayrollEngine;
+use App\Domain\Tax\Models\LegalTax;
+use App\Models\User;
 use Database\Seeders\CountrySeeder;
 use Database\Seeders\DrcTaxSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -189,6 +192,58 @@ final class DrcPayrollPhaseOneTest extends TestCase
         $this->computePayroll($employee);
     }
 
+    public function test_dated_tax_version_changes_only_the_months_from_its_effective_date(): void
+    {
+        $employee = $this->employee([], baseSalary: 2_800_000, currency: 'CDF');
+        $tax = LegalTax::query()->where('country_id', $this->rdc->id)->where('code', 'CNSS_RDC')->firstOrFail();
+        $before = $this->line($this->computePayroll($employee), 'CNSS_RDC')['amount'];
+        $url = "/api/v1/legal-taxes/{$tax->id}/versions";
+        $platform = User::query()->create(['name' => 'Plateforme', 'email' => 'plateforme@test.cd', 'password' => 'secret-password', 'role' => 'super_admin']);
+        $values = [
+            'employer_rate' => (float) $tax->employer_rate,
+            'employee_rate' => (float) $tax->employee_rate * 2,
+            'ceiling' => $tax->ceiling,
+            'legal_reference' => 'Arrêté de test',
+        ];
+
+        // Réservé à la plateforme.
+        $admin = User::query()->create(['name' => 'RH', 'email' => 'rh@test.cd', 'password' => 'secret-password', 'role' => 'admin', 'company_id' => $this->company->id]);
+        $this->actingAs($admin, 'sanctum')->postJson($url, ['effective_from' => '2026-11-01'] + $values)->assertForbidden();
+
+        $this->actingAs($platform, 'sanctum');
+        $this->postJson($url, ['effective_from' => '2026-11-15'] + $values)->assertUnprocessable()->assertJsonValidationErrors('effective_from');
+        $this->postJson($url, ['effective_from' => '2026-11-01', 'formula' => 'BASE *'] + $values)->assertUnprocessable();
+        $this->postJson($url, ['effective_from' => '2026-11-01'] + $values)
+            ->assertCreated()
+            ->assertJsonPath('locked_payrolls', 0)
+            ->assertJsonPath('data.versions.0.effective_from', '2026-11-01')
+            ->assertJsonPath('data.versions.0.is_current', true)
+            ->assertJsonPath('data.initial.is_current', false);
+        $this->postJson($url, ['effective_from' => '2026-11-01'] + $values)->assertUnprocessable();
+        // La liste des cotisations montre les valeurs en vigueur.
+        $listed = collect($this->getJson("/api/v1/legal-taxes?country_id={$this->rdc->id}&per_page=50")->json('data'))->firstWhere('code', 'CNSS_RDC');
+        $this->assertSame('2026-11-01', $listed['current']['effective_from']);
+        $this->assertEqualsWithDelta($values['employee_rate'], $listed['current']['employee_rate'], 0.00001);
+
+        // Novembre suit la nouvelle version, octobre garde l'ancienne ; la fiche ne change pas.
+        $november = $this->computePayroll($employee->fresh());
+        $this->assertEqualsWithDelta($before * 2, $this->line($november, 'CNSS_RDC')['amount'], 0.01);
+        $this->assertEqualsWithDelta($before, $this->line($this->computePayroll($employee->fresh(), '2026-10'), 'CNSS_RDC')['amount'], 0.01);
+        $this->assertEqualsWithDelta((float) $values['employee_rate'] / 2, (float) $tax->fresh()->employee_rate, 0.00001);
+
+        // Une version déjà utilisée par un bulletin validé ne se supprime pas.
+        $payroll = Payroll::query()->create([
+            'company_id' => $this->company->id, 'employee_id' => $employee->id, 'country_id' => $this->rdc->id,
+            'period' => '2026-11', 'period_start' => '2026-11-01', 'period_end' => '2026-11-30',
+            'gross' => 1, 'taxable' => 1, 'net' => 1, 'currency' => 'CDF', 'status' => Payroll::STATUS_VALIDATED,
+        ]);
+        $versionId = $tax->versions()->value('id');
+        $this->deleteJson("{$url}/{$versionId}")->assertUnprocessable();
+        $payroll->update(['status' => Payroll::STATUS_COMPUTED]);
+        $this->deleteJson("{$url}/{$versionId}")->assertOk()->assertJsonCount(0, 'data.versions');
+        $this->assertSame(2, \App\Domain\Audit\Models\AuditLog::query()->where('event', 'like', 'legal_tax.version_%')->count());
+    }
+
     public function test_same_matricule_is_allowed_in_two_companies(): void
     {
         $other = Company::query()->create([
@@ -275,9 +330,9 @@ final class DrcPayrollPhaseOneTest extends TestCase
         return $employee->fresh();
     }
 
-    private function computePayroll(Employee $employee): PayrollResult
+    private function computePayroll(Employee $employee, string $period = '2026-11'): PayrollResult
     {
-        return app(PayrollEngine::class)->run($employee, '2026-11', assumeUnrecordedAttendancePayable: true);
+        return app(PayrollEngine::class)->run($employee, $period, assumeUnrecordedAttendancePayable: true);
     }
 
     /** @return array{base: float, amount: float} */

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Resources;
 
+use App\Application\Services\Tax\LegalTaxVersionResolver;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -36,6 +37,9 @@ class LegalTaxResource extends JsonResource
             'sequence' => $this->sequence,
             'effective_from' => optional($this->effective_from)->toDateString(),
             'effective_to' => optional($this->effective_to)->toDateString(),
+            // Valeurs en vigueur aujourd'hui (dernière version datée atteinte, 3.2).
+            'versions_count' => $this->whenLoaded('versions', fn () => $this->versions->count()),
+            'current' => $this->whenLoaded('versions', fn () => $this->currentValues()),
             'brackets' => $this->whenLoaded('brackets', function () {
                 return $this->brackets->map(fn ($b) => [
                     'id' => $b->id,
@@ -46,6 +50,26 @@ class LegalTaxResource extends JsonResource
                     'sequence' => $b->sequence,
                 ])->values();
             }),
+        ];
+    }
+
+    /** @return array<string, mixed>|null */
+    private function currentValues(): ?array
+    {
+        $resolver = new LegalTaxVersionResolver();
+        $version = $resolver->versionAt($this->resource, now()->toDateString());
+        if ($version === null) {
+            return null;
+        }
+
+        return [
+            'version_id' => $version->id,
+            'effective_from' => $version->effective_from->toDateString(),
+            'legal_reference' => $version->legal_reference,
+            'employer_rate' => (float) $version->employer_rate,
+            'employee_rate' => (float) $version->employee_rate,
+            'ceiling' => $version->ceiling !== null ? (float) $version->ceiling : null,
+            'brackets_count' => count($version->brackets ?? []),
         ];
     }
 }

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Application\Services;
 
+use App\Domain\Platform\Models\CountryRuleSet;
 use App\Domain\Company\Models\Company;
 use App\Domain\Employee\Models\Employee;
 use App\Domain\Payroll\Models\Payroll;
@@ -29,9 +30,10 @@ use Carbon\Carbon;
  */
 final class PayrollAccountingExportService
 {
-    private const PLANS_PATH = 'data/accounting-plans.json';
-
-    public function __construct(private readonly TenantCompanyScope $scope) {}
+    public function __construct(
+        private readonly TenantCompanyScope $scope,
+        private readonly CountryRuleSetService $countryRules,
+    ) {}
 
     /**
      * @return array{
@@ -65,10 +67,10 @@ final class PayrollAccountingExportService
     public function build(Company $company, string $period): array
     {
         $countryCode = strtoupper((string) ($company->country?->code ?? ''));
-        [$planName, $plan] = $this->planFor($countryCode);
+        $periodEnd = Carbon::createFromFormat('Y-m-d', $period.'-01')->endOfMonth();
+        [$planName, $plan] = $this->planFor($countryCode, $periodEnd->toDateString());
         $settings = (array) (($company->settings ?? [])['accounting'] ?? []);
         $journal = (string) ($settings['journal'] ?? $plan['journal'] ?? 'SAL');
-        $periodEnd = Carbon::createFromFormat('Y-m-d', $period.'-01')->endOfMonth();
         $piece = $journal.'-'.str_replace('-', '', $period);
 
         $payrolls = Payroll::query()
@@ -263,19 +265,20 @@ final class PayrollAccountingExportService
         return $this->planFor(strtoupper((string) ($company->country?->code ?? '')));
     }
 
-    /** @return array{0: string, 1: array<string, mixed>} */
-    private function planFor(string $countryCode): array
+    /**
+     * Plan en vigueur à la date (version datée de la plateforme, sinon
+     * database/data/accounting-plans.json).
+     *
+     * @return array{0: string, 1: array<string, mixed>}
+     */
+    private function planFor(string $countryCode, ?string $date = null): array
     {
-        static $plans = null;
-        $plans ??= (array) json_decode((string) file_get_contents(database_path(self::PLANS_PATH)), true, 512, JSON_THROW_ON_ERROR);
-
-        foreach ($plans as $name => $plan) {
-            if (in_array($countryCode, (array) ($plan['countries'] ?? []), true)) {
-                return [(string) $name, (array) $plan];
-            }
+        $plan = $this->countryRules->effective(CountryRuleSet::KIND_ACCOUNTING, $countryCode, $date ?? now()->toDateString());
+        if ($plan === null) {
+            throw new PayrollException("Aucun plan comptable paramétré pour le pays « {$countryCode} ».");
         }
 
-        throw new PayrollException("Aucun plan comptable paramétré pour le pays « {$countryCode} ».");
+        return $plan;
     }
 
     private function isForeign(?Employee $employee, string $countryCode): bool

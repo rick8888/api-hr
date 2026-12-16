@@ -65,6 +65,24 @@ final class TaxEngineTest extends TestCase
             $table->unsignedInteger('sequence')->default(0);
             $table->timestamps();
         });
+
+        Schema::create('legal_tax_versions', function (Blueprint $table): void {
+            $table->id();
+            $table->unsignedBigInteger('legal_tax_id');
+            $table->date('effective_from');
+            $table->decimal('employer_rate', 8, 4)->default(0);
+            $table->decimal('employee_rate', 8, 4)->default(0);
+            $table->decimal('ceiling', 18, 2)->nullable();
+            $table->decimal('floor', 18, 2)->nullable();
+            $table->text('formula')->nullable();
+            $table->text('employer_formula')->nullable();
+            $table->string('applies_if')->nullable();
+            $table->json('brackets')->nullable();
+            $table->string('legal_reference')->nullable();
+            $table->text('note')->nullable();
+            $table->unsignedBigInteger('created_by')->nullable();
+            $table->timestamps();
+        });
     }
 
     public function test_percentage_rule_applies_floor_and_ceiling_and_records_rule_snapshot(): void
@@ -210,6 +228,40 @@ final class TaxEngineTest extends TestCase
         $this->assertSame(4000.0, $result->totalEmployeeCharges);
         $this->assertSame(96000.0, $result->net);
         $this->assertCount(4, $result->lines);
+    }
+
+    public function test_dated_version_applies_from_its_effective_month(): void
+    {
+        $tax = $this->createTax([
+            'code' => 'IPR',
+            'type' => LegalTax::TYPE_PROGRESSIVE,
+            'base_target' => LegalTax::BASE_TAXABLE,
+        ]);
+        $tax->brackets()->create(['min_amount' => 0, 'max_amount' => null, 'rate' => 0.1, 'fixed_deduction' => 0, 'sequence' => 0]);
+        $tax->versions()->create([
+            'effective_from' => '2026-02-01',
+            'legal_reference' => 'Arrêté de test',
+            'brackets' => [
+                ['min_amount' => 0, 'max_amount' => 500, 'rate' => 0.1],
+                ['min_amount' => 500, 'max_amount' => null, 'rate' => 0.3],
+            ],
+        ]);
+        $tax->versions()->create(['effective_from' => '2026-03-01', 'brackets' => [['min_amount' => 0, 'rate' => 0.5]]]);
+
+        $january = $this->buildResult(taxable: 1000);
+        $this->engine()->applyForStage($this->context(), $january, LegalTax::BASE_TAXABLE);
+        $this->assertSame(100.0, $january->lines[0]->amount);
+        $this->assertNull($january->lines[0]->meta['rule_snapshot']['version']);
+
+        $february = $this->buildResult(taxable: 1000);
+        $this->engine()->applyForStage($this->context('2026-02-01', '2026-02-28'), $february, LegalTax::BASE_TAXABLE);
+        $this->assertSame(200.0, $february->lines[0]->amount);
+        $snapshot = $february->lines[0]->meta['rule_snapshot'];
+        $this->assertSame('2026-02-01', $snapshot['version']['effective_from']);
+        $this->assertSame('Arrêté de test', $snapshot['version']['legal_reference']);
+        $this->assertCount(2, $snapshot['brackets']);
+        // La fiche n'est pas modifiée.
+        $this->assertCount(1, $tax->fresh()->brackets);
     }
 
     public function test_unsupported_custom_base_fails_instead_of_falling_back_to_taxable(): void

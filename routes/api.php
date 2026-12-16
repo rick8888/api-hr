@@ -16,6 +16,7 @@ use App\Http\Controllers\Api\ComplianceDeclarationReportController;
 use App\Http\Controllers\Api\ComplianceObligationController;
 use App\Http\Controllers\Api\ContactController;
 use App\Http\Controllers\Api\CountryController;
+use App\Http\Controllers\Api\CountryRuleSetController;
 use App\Http\Controllers\Api\DayTypeController;
 use App\Http\Controllers\Api\DepartmentController;
 use App\Http\Controllers\Api\DesignationController;
@@ -53,6 +54,7 @@ use App\Http\Controllers\Api\LeaveBalanceController;
 use App\Http\Controllers\Api\LeaveRequestController;
 use App\Http\Controllers\Api\LeaveTypeController;
 use App\Http\Controllers\Api\LegalTaxController;
+use App\Http\Controllers\Api\LegalTaxVersionController;
 use App\Http\Controllers\Api\LoanController;
 use App\Http\Controllers\Api\PasswordResetController;
 use App\Http\Controllers\Api\PaymentMethodController;
@@ -596,6 +598,17 @@ Route::prefix('v1')->group(function () {
 
             Route::apiResource('legal-taxes', LegalTaxController::class)
                 ->parameter('legal-taxes', 'legal_tax');
+            // Versions datées des cotisations (3.2).
+            Route::get('legal-taxes/{legal_tax}/versions', [LegalTaxVersionController::class, 'index']);
+            Route::post('legal-taxes/{legal_tax}/versions', [LegalTaxVersionController::class, 'store']);
+            Route::delete('legal-taxes/{legal_tax}/versions/{version}', [LegalTaxVersionController::class, 'destroy']);
+            // Règles pays datées : rupture (termination) et plan comptable (accounting).
+            Route::get('country-rules/{country}/{kind}', [CountryRuleSetController::class, 'index'])
+                ->where(['country' => '[A-Za-z]{2}', 'kind' => 'termination|accounting']);
+            Route::post('country-rules/{country}/{kind}', [CountryRuleSetController::class, 'store'])
+                ->where(['country' => '[A-Za-z]{2}', 'kind' => 'termination|accounting']);
+            Route::delete('country-rules/{country}/{kind}/{version}', [CountryRuleSetController::class, 'destroy'])
+                ->where(['country' => '[A-Za-z]{2}', 'kind' => 'termination|accounting']);
         });
 
         Route::get('entity-statuses', [EntityStatusController::class, 'index']);
