@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Application\Services;
 
 use App\Domain\Employee\Models\Employee;
+use App\Domain\Organization\Models\Site;
 use App\Models\User;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
@@ -24,10 +25,13 @@ final class EmployeeImportExportService
         'hired_at',
         'is_active',
         'device_pin',
+        // Site d'affectation (nom ou code du site de la société).
+        'site',
     ];
 
     public function __construct(
         private readonly EmployeeService $employees,
+        private readonly TenantCompanyScope $scope,
     ) {
     }
 
@@ -44,6 +48,7 @@ final class EmployeeImportExportService
             $list = $list->filter(static fn (Employee $e) => isset($idSet[(int) $e->id]));
         }
 
+        $list->loadMissing('site:id,name');
         $filename = 'employees-'.now()->format('Y-m-d-His').'.csv';
 
         return response()->streamDownload(function () use ($list) {
@@ -69,6 +74,7 @@ final class EmployeeImportExportService
                     optional($employee->hired_at)->toDateString(),
                     $employee->is_active ? '1' : '0',
                     $employee->device_pin,
+                    $employee->site?->name,
                 ], ';');
             }
 
@@ -118,6 +124,8 @@ final class EmployeeImportExportService
         $headers = str_getcsv(trim($firstLine), $delimiter);
         $headers = array_map(static fn ($h) => strtolower(trim((string) $h)), $headers);
 
+        $companyId = $this->scope->companyIdFor($actor);
+        $sites = Site::query()->where('company_id', $companyId)->get(['id', 'name', 'code']);
         $imported = 0;
         $failed = 0;
         /** @var list<array{row: int, message: string}> $errors */
@@ -136,6 +144,18 @@ final class EmployeeImportExportService
                 $failed++;
                 $errors[] = ['row' => $rowNum, 'message' => 'Ligne invalide (colonnes manquantes).'];
                 continue;
+            }
+
+            $siteLabel = (string) ($raw['site'] ?? '');
+            unset($raw['site']);
+            if ($siteLabel !== '') {
+                $site = $sites->first(fn (Site $s) => strcasecmp((string) $s->name, $siteLabel) === 0 || ($s->code !== null && strcasecmp((string) $s->code, $siteLabel) === 0));
+                if ($site === null) {
+                    $failed++;
+                    $errors[] = ['row' => $rowNum, 'message' => "Site inconnu : « {$siteLabel} » (nom ou code d'un site de la société)."];
+                    continue;
+                }
+                $raw['site_id'] = $site->id;
             }
 
             try {
@@ -210,6 +230,7 @@ final class EmployeeImportExportService
             'hired_at' => $hiredAt,
             'is_active' => $isActive,
             'device_pin' => ($data['device_pin'] ?? '') !== '' ? $data['device_pin'] : null,
+            'site' => $data['site'] ?? $data['site_code'] ?? '',
         ];
     }
 
