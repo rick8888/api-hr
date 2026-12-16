@@ -33,6 +33,7 @@ class StoreEmployeeRequest extends FormRequest
             'taxNumber' => 'tax_number',
             'isActive' => 'is_active',
             'employeeCode' => 'matricule',
+            'devicePin' => 'device_pin',
             'createUser' => 'create_user',
             'useDefaultPassword' => 'use_default_password',
             'notifyByEmail' => 'notify_by_email',
@@ -77,6 +78,7 @@ class StoreEmployeeRequest extends FormRequest
                 Rule::unique('employees', 'matricule')
                     ->where(fn ($q) => $q->where('company_id', $companyId)),
             ],
+            'device_pin' => ['nullable', 'string', 'max:20'],
             'first_name' => ['required', 'string', 'max:120'],
             'last_name' => ['required', 'string', 'max:120'],
             'email' => ['required', 'email', 'max:180'],

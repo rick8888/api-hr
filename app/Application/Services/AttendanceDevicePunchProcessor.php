@@ -25,7 +25,7 @@ use Illuminate\Support\Facades\DB;
  *  - un même badge passé plusieurs fois en moins de 2 minutes ne compte qu'une fois ;
  *  - arrivée = premier pointage, départ = dernier ; si la pointeuse distingue
  *    les sorties (états 1 / 5), le départ est le dernier pointage de sortie ;
- *  - les pauses (états 2 / 3) ne sont pas encore converties en pauses ;
+ *  - les pauses (états 2 / 3) : AttendanceDeviceBreakBuilder ;
  *  - la présence existante (pointage mobile, saisie RH) est complétée :
  *    arrivée la plus tôt, départ le plus tard ;
  *  - retard, départ anticipé, heures sup : AttendanceMetricsCalculator ;
@@ -52,6 +52,7 @@ final class AttendanceDevicePunchProcessor
 
     public function __construct(
         private readonly AttendanceMetricsCalculator $metrics,
+        private readonly AttendanceDeviceBreakBuilder $breaks,
         private readonly AuditLogger $audit,
     ) {}
 
@@ -172,7 +173,8 @@ final class AttendanceDevicePunchProcessor
             return;
         }
 
-        [$kept, $roles, $useOutStates] = $this->filterPunches($punches);
+        [$breakPunches, $presencePunches] = $punches->partition(fn (AttendanceDevicePunch $p) => $p->isBreakState());
+        [$kept, $roles, $useOutStates] = $this->filterPunches($presencePunches);
 
         $record = AttendanceRecord::query()
             ->withoutGlobalScopes()
@@ -182,15 +184,6 @@ final class AttendanceDevicePunchProcessor
             ->lockForUpdate()
             ->first();
 
-        if ($kept === []) {
-            // Que des pauses ou des doublons : rien à reporter sur la présence.
-            foreach ($punches as $punch) {
-                $this->mark($punch, AttendanceDevicePunch::STATUS_IGNORED, $roles[$punch->id] ?? 'Pointage non retenu.', null);
-            }
-
-            return;
-        }
-
         // Présence existante (pointage mobile, saisie RH), replacée sur la journée.
         $existingIn = $record?->check_in ? $this->onDay($dayStart, (string) $record->check_in) : null;
         $existingOut = null;
@@ -199,6 +192,16 @@ final class AttendanceDevicePunchProcessor
             if ($existingIn !== null && $existingOut->lessThan($existingIn)) {
                 $existingOut->addDay();
             }
+        }
+
+        if ($kept === []) {
+            // Que des pauses : reportées si l'arrivée est déjà connue (pointage mobile, saisie RH).
+            $reasons = $record !== null && $existingIn !== null
+                ? $this->breaks->rebuild($record, $breakPunches->values(), $existingIn, $existingOut, $existingOut)
+                : $breakPunches->mapWithKeys(fn (AttendanceDevicePunch $p) => [$p->id => 'Pause sans arrivée pointée.'])->all();
+            $this->markBreaks($breakPunches, $reasons, $record);
+
+            return;
         }
 
         // Arrivée : le plus tôt entre la présence existante et le premier pointage d'entrée.
@@ -262,7 +265,13 @@ final class AttendanceDevicePunchProcessor
             $event = 'attendance_record.device_updated';
         }
 
-        foreach ($punches as $punch) {
+        $this->markBreaks(
+            $breakPunches,
+            $this->breaks->rebuild($record, $breakPunches->values(), $finalIn, $finalOut, $existingOut),
+            $record,
+        );
+
+        foreach ($presencePunches as $punch) {
             $role = $roles[$punch->id] ?? null;
             if ($role === 'in' || $role === 'out') {
                 $this->mark($punch, AttendanceDevicePunch::STATUS_APPLIED, null, (int) $record->id);
@@ -281,7 +290,7 @@ final class AttendanceDevicePunchProcessor
     }
 
     /**
-     * Écarte les pauses et les doublons rapprochés.
+     * Écarte les doublons rapprochés.
      *
      * @param  Collection<int, AttendanceDevicePunch>  $punches  triés par heure
      * @return array{0: list<AttendanceDevicePunch>, 1: array<int, string>, 2: bool}
@@ -293,11 +302,6 @@ final class AttendanceDevicePunchProcessor
         $kept = [];
         $last = null;
         foreach ($punches as $punch) {
-            if ($punch->isBreakState()) {
-                $roles[$punch->id] = 'Pause : non reportée sur la présence.';
-
-                continue;
-            }
             if ($last !== null
                 && $punch->punched_at->getTimestamp() - $last->punched_at->getTimestamp() < self::DUPLICATE_WINDOW_SECONDS) {
                 $roles[$punch->id] = 'Doublon : badge passé plusieurs fois de suite.';
@@ -311,6 +315,23 @@ final class AttendanceDevicePunchProcessor
         $useOutStates = collect($kept)->contains(fn (AttendanceDevicePunch $p) => $this->isOutState($p));
 
         return [$kept, $roles, $useOutStates];
+    }
+
+    /**
+     * @param  Collection<int, AttendanceDevicePunch>  $punches
+     * @param  array<int, string|null>  $reasons  null = pause prise en compte
+     */
+    private function markBreaks(Collection $punches, array $reasons, ?AttendanceRecord $record): void
+    {
+        foreach ($punches as $punch) {
+            $reason = $reasons[$punch->id] ?? null;
+            $this->mark(
+                $punch,
+                $reason === null ? AttendanceDevicePunch::STATUS_APPLIED : AttendanceDevicePunch::STATUS_IGNORED,
+                $reason,
+                $record !== null ? (int) $record->id : null,
+            );
+        }
     }
 
     private function isOutState(AttendanceDevicePunch $punch): bool
@@ -337,6 +358,7 @@ final class AttendanceDevicePunchProcessor
         $byDevicePin = Employee::query()
             ->withoutGlobalScopes()
             ->where('company_id', $companyId)
+            ->whereNull('deleted_at')
             ->whereNotNull('device_pin')
             ->get();
         foreach ($byDevicePin as $employee) {
@@ -351,6 +373,7 @@ final class AttendanceDevicePunchProcessor
             $byMatricule = Employee::query()
                 ->withoutGlobalScopes()
                 ->where('company_id', $companyId)
+                ->whereNull('deleted_at')
                 ->whereNull('device_pin')
                 ->get();
             foreach ($byMatricule as $employee) {

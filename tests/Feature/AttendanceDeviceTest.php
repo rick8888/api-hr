@@ -254,6 +254,112 @@ class AttendanceDeviceTest extends TestCase
         $this->assertSame('15:45', substr((string) $record->check_out, 0, 5));
     }
 
+    /** @return array<int, array{string, ?string, int}> */
+    private function breaks(AttendanceRecord $record): array
+    {
+        return $record->breaks()->orderBy('started_at')->get()
+            ->map(fn ($b) => [$b->started_at->format('H:i'), $b->ended_at?->format('H:i'), (int) $b->duration_minutes])
+            ->all();
+    }
+
+    public function test_break_punches_become_breaks_and_are_rebuilt(): void
+    {
+        $this->push(implode("\n", [
+            "42\t2030-03-12 08:00:00\t0\t1\t0\t0",
+            "42\t2030-03-12 12:00:00\t2\t1\t0\t0",
+            "42\t2030-03-12 12:00:30\t2\t1\t0\t0",   // doublon
+        ]))->assertOk();
+        $this->assertSame([['12:00', null, 0]], $this->breaks($this->record('2030-03-12')));
+
+        // Départ sans fin de pause : la pause se ferme au départ.
+        $this->push("42\t2030-03-12 17:00:00\t1\t1\t0\t0")->assertOk();
+        $this->assertSame([['12:00', '17:00', 300]], $this->breaks($this->record('2030-03-12')));
+
+        // La fin de pause arrive en retard : la journée est recalculée.
+        $this->push(implode("\n", [
+            "42\t2030-03-12 12:45:00\t3\t1\t0\t0",
+            "42\t2030-03-12 15:00:00\t3\t1\t0\t0",   // fin sans début
+        ]))->assertOk();
+        $record = $this->record('2030-03-12');
+        $this->assertSame([['12:00', '12:45', 45]], $this->breaks($record));
+        $this->assertSame('17:00', substr((string) $record->check_out, 0, 5));
+
+        $statuses = AttendanceDevicePunch::query()->withoutGlobalScopes()->orderBy('punched_at')->pluck('status')->all();
+        $this->assertSame(['applied', 'applied', 'ignored', 'applied', 'ignored', 'applied'], $statuses);
+    }
+
+    public function test_device_breaks_do_not_duplicate_mobile_breaks(): void
+    {
+        $record = AttendanceRecord::query()->create([
+            'company_id' => $this->admin->company_id,
+            'employee_id' => $this->employee->id,
+            'attendance_date' => '2030-03-12',
+            'check_in' => '07:45',
+            'status' => 'on_time',
+        ]);
+        $record->breaks()->create(['started_at' => '2030-03-12 10:00:00'])->finish(Carbon::parse('2030-03-12 10:15:00'));
+        $record->breaks()->create(['started_at' => '2030-03-12 12:00:00']);
+
+        $this->push(implode("\n", [
+            "42\t2030-03-12 10:01:00\t2\t1\t0\t0",  // même pause que sur mobile
+            "42\t2030-03-12 10:14:00\t3\t1\t0\t0",
+            "42\t2030-03-12 12:30:00\t3\t1\t0\t0",  // termine la pause mobile
+        ]))->assertOk();
+        // Nouveau passage : le résultat ne change pas.
+        $this->push("42\t2030-03-12 17:00:00\t1\t1\t0\t0")->assertOk();
+
+        $this->assertSame([['10:00', '10:15', 15], ['12:00', '12:30', 30]], $this->breaks($record));
+        $statuses = AttendanceDevicePunch::query()->withoutGlobalScopes()->orderBy('punched_at')->pluck('status')->all();
+        $this->assertSame(['ignored', 'ignored', 'applied', 'applied'], $statuses);
+    }
+
+    public function test_break_without_arrival_is_not_used(): void
+    {
+        $this->push("42\t2030-03-12 12:00:00\t2\t1\t0\t0")->assertOk();
+
+        $this->assertNull($this->record('2030-03-12'));
+        $this->assertSame('ignored', AttendanceDevicePunch::query()->withoutGlobalScopes()->sole()->status);
+    }
+
+    public function test_device_pin_is_managed_from_the_employee_record(): void
+    {
+        $other = Employee::query()->withoutGlobalScopes()
+            ->where('company_id', $this->admin->company_id)
+            ->whereKeyNot($this->employee->id)
+            ->firstOrFail();
+        $url = '/api/v1/employees/'.$other->id;
+        $this->push("907\t2030-03-12 08:00:00\t0\t1\t0\t0")->assertOk();
+
+        $this->actingAs($this->admin, 'sanctum');
+        $this->putJson($url, ['device_pin' => '042'])->assertUnprocessable()->assertJsonValidationErrors('device_pin');
+
+        // Le code saisi reprend les pointages en attente.
+        $this->putJson($url, ['device_pin' => '907'])->assertOk()->assertJsonPath('data.device_pin', '907');
+        $this->assertSame('applied', AttendanceDevicePunch::query()->withoutGlobalScopes()->sole()->status);
+
+        // Une autre modification ne touche pas au code ; une valeur vide l'efface.
+        $this->putJson($url, ['phone' => '+243810000000'])->assertOk()->assertJsonPath('data.device_pin', '907');
+        $this->putJson($url, ['device_pin' => null])->assertOk()->assertJsonPath('data.device_pin', null);
+    }
+
+    public function test_badge_of_a_deleted_employee_can_be_reused(): void
+    {
+        $this->employee->delete();
+        $this->push("42\t2030-03-12 08:00:00\t0\t1\t0\t0")->assertOk();
+        $this->assertSame('unmatched', AttendanceDevicePunch::query()->withoutGlobalScopes()->sole()->status);
+
+        $csv = "matricule;first_name;last_name;email;device_pin\nEMP-NEW;Grace;Ilunga;grace.ilunga@example.com;42\n";
+        $this->actingAs($this->admin, 'sanctum')
+            ->post('/api/v1/employees/import', ['file' => UploadedFile::fake()->createWithContent('e.csv', $csv)], ['Accept' => 'application/json'])
+            ->assertOk();
+
+        $new = Employee::query()->withoutGlobalScopes()->where('matricule', 'EMP-NEW')->firstOrFail();
+        $this->assertSame('42', $new->device_pin);
+        $punch = AttendanceDevicePunch::query()->withoutGlobalScopes()->sole();
+        $this->assertSame('applied', $punch->status);
+        $this->assertSame((int) $new->id, (int) $punch->employee_id);
+    }
+
     public function test_device_crud_is_scoped_to_the_company(): void
     {
         $this->actingAs($this->admin, 'sanctum')

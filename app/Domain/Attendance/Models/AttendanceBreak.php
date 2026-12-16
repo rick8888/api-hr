@@ -10,8 +10,12 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class AttendanceBreak extends Model
 {
+    /** Pause déduite des pointages d'une pointeuse (null = pointage mobile). */
+    public const SOURCE_DEVICE = 'device';
+
     protected $fillable = [
         'attendance_record_id',
+        'source',
         'started_at',
         'ended_at',
         'duration_minutes',

@@ -26,10 +26,10 @@ class AttendanceDevicePunch extends Model
     /** Reçu, pas encore rapproché. */
     public const STATUS_PENDING = 'pending';
 
-    /** Pris en compte dans une présence. */
+    /** Pris en compte dans une présence (arrivée, départ ou pause). */
     public const STATUS_APPLIED = 'applied';
 
-    /** Doublon rapproché (badge passé deux fois de suite) ou pause. */
+    /** Non retenu : doublon, pointage intermédiaire, pause incohérente. */
     public const STATUS_IGNORED = 'ignored';
 
     /** Badge inconnu : à associer à un employé. */

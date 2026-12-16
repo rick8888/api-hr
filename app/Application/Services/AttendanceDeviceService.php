@@ -24,6 +24,7 @@ final class AttendanceDeviceService
     public function __construct(
         private readonly AttendanceDevicePunchIngestor $ingestor,
         private readonly AttendanceDevicePunchProcessor $processor,
+        private readonly EmployeeDevicePinService $devicePins,
         private readonly AuditLogger $audit,
     ) {}
 
@@ -150,34 +151,18 @@ final class AttendanceDeviceService
     public function mapPinForActor(User $actor, string $pin, int $employeeId): array
     {
         $companyId = $this->companyId($actor);
-        $pin = trim($pin);
 
         $employee = Employee::query()
             ->withoutGlobalScopes()
             ->where('company_id', $companyId)
+            ->whereNull('deleted_at')
             ->whereKey($employeeId)
             ->first();
         if ($employee === null) {
             throw ValidationException::withMessages(['employee_id' => 'Employé introuvable.']);
         }
 
-        $normalized = $this->processor->normalizePin($pin);
-        $taken = Employee::query()
-            ->withoutGlobalScopes()
-            ->where('company_id', $companyId)
-            ->whereKeyNot($employee->id)
-            ->whereNotNull('device_pin')
-            ->get(['id', 'device_pin', 'first_name', 'last_name'])
-            ->first(fn (Employee $e) => $this->processor->normalizePin((string) $e->device_pin) === $normalized);
-        if ($taken !== null) {
-            throw ValidationException::withMessages([
-                'device_pin' => sprintf('Ce badge est déjà associé à %s %s.', $taken->first_name, $taken->last_name),
-            ]);
-        }
-
-        $previous = $employee->device_pin;
-        $employee->forceFill(['device_pin' => $pin])->save();
-        $this->audit->log('employee.device_pin_mapped', $employee, ['device_pin' => $pin, 'previous' => $previous]);
+        $this->devicePins->assign($employee, $pin);
 
         // Les pointages déjà rattachés via l'ancien badge (ou le matricule) restent acquis ;
         // les pointages du nouveau badge sont repris.

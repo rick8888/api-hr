@@ -32,6 +32,7 @@ class UpdateEmployeeRequest extends FormRequest
             'taxNumber' => 'tax_number',
             'isActive' => 'is_active',
             'employeeCode' => 'matricule',
+            'devicePin' => 'device_pin',
             'dateOfJoining' => 'hired_at',
             'joinDate' => 'hired_at',
         ];
@@ -68,6 +69,7 @@ class UpdateEmployeeRequest extends FormRequest
                     ->ignore($employeeId)
                     ->where(fn ($q) => $q->where('company_id', $companyId)),
             ],
+            'device_pin' => ['nullable', 'string', 'max:20'],
             'first_name' => ['sometimes', 'string', 'max:120'],
             'last_name' => ['sometimes', 'string', 'max:120'],
             'email' => ['nullable', 'email', 'max:180'],

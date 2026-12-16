@@ -32,6 +32,7 @@ final class EmployeeService
         private readonly EmployeeLifecycleDocumentService $lifecycleDocuments,
         private readonly TenantPlanQuotaService $planQuotas,
         private readonly EmployeeOffboardingService $offboarding,
+        private readonly EmployeeDevicePinService $devicePins,
     ) {}
 
     public function paginate(int $perPage = 15, ?int $companyId = null): LengthAwarePaginator
@@ -103,6 +104,7 @@ final class EmployeeService
             ]);
         }
 
+        $devicePin = $validated['device_pin'] ?? null;
         $notifyWelcome = (bool) ($validated['notify_by_email'] ?? $validated['send_welcome_email'] ?? false);
 
         unset(
@@ -112,6 +114,7 @@ final class EmployeeService
             $validated['use_default_password'],
             $validated['notify_by_email'],
             $validated['send_welcome_email'],
+            $validated['device_pin'],
         );
 
         if ($role) {
@@ -120,7 +123,7 @@ final class EmployeeService
             $validated['metadata'] = $metadata;
         }
 
-        $employee = DB::transaction(function () use ($validated, $createUser, $role, $password, $useDefaultPassword, $companyId) {
+        $employee = DB::transaction(function () use ($validated, $createUser, $role, $password, $useDefaultPassword, $companyId, $devicePin) {
             $metadata = is_array($validated['metadata'] ?? null) ? $validated['metadata'] : null;
             if (
                 (bool) ($validated['is_active'] ?? true)
@@ -134,6 +137,7 @@ final class EmployeeService
             }
 
             $employee = $this->create(EmployeeData::fromArray($validated));
+            $this->devicePins->assign($employee, $devicePin);
 
             if ($createUser && $role && ! in_array($role, ['super_admin', 'tenant'], true)) {
                 $this->createLoginUser($employee, $companyId, $role, $password, $useDefaultPassword);
@@ -141,6 +145,10 @@ final class EmployeeService
 
             return $employee->fresh();
         });
+
+        if ($employee?->device_pin !== null) {
+            $this->devicePins->applyPending($companyId);
+        }
 
         if ($notifyWelcome && $employee !== null) {
             $this->templateMail->sendForEvent($employee, 'employee.welcome');
@@ -177,10 +185,16 @@ final class EmployeeService
             $validated['metadata'] = array_merge($existing, $validated['metadata']);
         }
 
+        // Traité à part : EmployeeData ignore les valeurs nulles, or le code peut être effacé.
+        $hasDevicePin = array_key_exists('device_pin', $validated);
+        $devicePin = $validated['device_pin'] ?? null;
+        unset($validated['device_pin']);
+
         $current = array_merge($before, $validated);
         $current['company_id'] = $companyId;
+        $pinChanged = false;
 
-        return DB::transaction(function () use ($employee, $before, $current): Employee {
+        $updated = DB::transaction(function () use ($employee, $before, $current, $hasDevicePin, $devicePin, &$pinChanged): Employee {
             $wasCounted = (bool) ($before['is_active'] ?? false)
                 && $this->planQuotas->countsTowardEmployeeQuota(
                     (int) $employee->company_id,
@@ -208,8 +222,18 @@ final class EmployeeService
                 $this->revokeLinkedUserAccess($updated);
             }
 
+            if ($hasDevicePin) {
+                $pinChanged = $this->devicePins->assign($updated, $devicePin);
+            }
+
             return $updated;
         });
+
+        if ($pinChanged && $updated->device_pin !== null) {
+            $this->devicePins->applyPending($companyId);
+        }
+
+        return $updated;
     }
 
     public function updateAvatarForActor(

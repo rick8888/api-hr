@@ -23,6 +23,7 @@ final class EmployeeImportExportService
         'contract_type',
         'hired_at',
         'is_active',
+        'device_pin',
     ];
 
     public function __construct(
@@ -67,6 +68,7 @@ final class EmployeeImportExportService
                     $employee->contract_type,
                     optional($employee->hired_at)->toDateString(),
                     $employee->is_active ? '1' : '0',
+                    $employee->device_pin,
                 ], ';');
             }
 
@@ -207,6 +209,7 @@ final class EmployeeImportExportService
             'contract_type' => ($data['contract_type'] ?? '') !== '' ? $data['contract_type'] : 'CDI',
             'hired_at' => $hiredAt,
             'is_active' => $isActive,
+            'device_pin' => ($data['device_pin'] ?? '') !== '' ? $data['device_pin'] : null,
         ];
     }
 
